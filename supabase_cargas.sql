@@ -128,3 +128,87 @@ select * from (
   from cargas c
 ) x
 where rn <= 20;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Captura atrasada: el odómetro NO puede pasar el de una carga con fecha
+-- posterior de la misma unidad (decisión del usuario 2026-12-11; antes era el
+-- flag km_mayor, que se dejaba guardar). Aplicada vía el MCP de Supabase
+-- (migración cargas_no_mayor_posterior). Solo INSERT: las cargas viejas con
+-- km_mayor se quedan como están. La app valida lo mismo, pero solo ve las
+-- últimas 20 cargas por unidad; esta es la validación que manda.
+-- ═════════════════════════════════════════════════════════════════════════════
+create or replace function cargas_no_mayor_posterior() returns trigger
+language plpgsql set search_path = '' as $$
+declare sig record;
+begin
+  select c.fecha, c.odometro into sig
+    from public.cargas c
+   where c.bus_id = new.bus_id and c.fecha > new.fecha and c.odometro < new.odometro
+   order by c.fecha, c.odometro limit 1;
+  if found then
+    raise exception 'El odómetro de la unidad % (% km) es mayor que el de su carga del % (% km).',
+      new.bus_id, new.odometro, to_char(sig.fecha, 'DD/MM/YYYY'), sig.odometro
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger cargas_no_mayor_posterior before insert on cargas
+  for each row execute function cargas_no_mayor_posterior();
+
+-- Corrección de odómetros desde la captura (2026-12-11). Cuando una captura
+-- atrasada choca con una carga posterior, la app muestra las últimas cargas de
+-- la unidad para corregir la que esté mal. El RLS de cargas_update es solo
+-- admin, así que la corrección pasa por esta función (security definer) que:
+--   * solo toca el odómetro, y solo de unidades de las ciudades del usuario;
+--   * marca la carga con el flag odo_corregido, la regresa a "Por revisar" y
+--     anota en notas el valor anterior, quién y cuándo;
+--   * valida al final que cada carga corregida quede en orden con las demás de
+--     su unidad (todas las correcciones de la llamada entran o ninguna);
+--   * sube buses.km si la corrección lo pasa (nunca lo baja).
+create or replace function public.corregir_odometros_cargas(cambios jsonb)
+returns setof public.cargas
+language plpgsql security definer set search_path = '' as $$
+declare
+  ch jsonb; c public.cargas; nuevo int; mal record; ids uuid[] := '{}';
+  quien text := coalesce(auth.jwt()->>'email', '?');
+begin
+  if auth.uid() is null then raise exception 'Sin sesión.'; end if;
+  for ch in select * from jsonb_array_elements(cambios) loop
+    nuevo := (ch->>'odometro')::int;
+    if nuevo is null or nuevo <= 0 then
+      raise exception 'Odómetro inválido.' using errcode = 'check_violation';
+    end if;
+    select * into c from public.cargas where id = (ch->>'id')::uuid for update;
+    if not found or not exists (select 1 from public.buses b
+                                 where b.id = c.bus_id and public.city_allowed(b.city)) then
+      raise exception 'No tienes permiso para corregir esa carga.' using errcode = 'insufficient_privilege';
+    end if;
+    continue when c.odometro = nuevo;
+    update public.cargas set
+      odometro = nuevo,
+      flags = case when 'odo_corregido' = any(flags) then flags else flags || 'odo_corregido'::text end,
+      revisada_at = null, revisada_por = null,
+      notas = concat_ws(E'\n', nullif(notas, ''), format('Odómetro corregido %s → %s por %s (%s)',
+                c.odometro, nuevo, quien, to_char(now() at time zone 'America/Mexico_City', 'DD/MM/YYYY HH24:MI')))
+    where id = c.id;
+    ids := ids || c.id;
+  end loop;
+  for c in select * from public.cargas where id = any(ids) loop
+    select y.fecha, y.odometro into mal from public.cargas y
+     where y.bus_id = c.bus_id and y.id <> c.id
+       and ((y.fecha > c.fecha and y.odometro < c.odometro) or (y.fecha < c.fecha and y.odometro > c.odometro))
+     order by abs(y.fecha - c.fecha) limit 1;
+    if found then
+      raise exception 'La carga del % (% km) queda fuera de orden con la del % (% km).',
+        to_char(c.fecha, 'DD/MM/YYYY'), c.odometro, to_char(mal.fecha, 'DD/MM/YYYY'), mal.odometro
+        using errcode = 'check_violation';
+    end if;
+  end loop;
+  update public.buses b set km = m.mx
+    from (select bus_id, max(odometro) mx from public.cargas where id = any(ids) group by bus_id) m
+   where b.id = m.bus_id and (b.km is null or b.km < m.mx);
+  return query select * from public.cargas where id = any(ids);
+end $$;
+revoke execute on function public.corregir_odometros_cargas(jsonb) from public, anon;
+grant execute on function public.corregir_odometros_cargas(jsonb) to authenticated;

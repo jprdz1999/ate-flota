@@ -439,6 +439,14 @@ body{background:var(--bg);color:var(--text);font-size:15px}
 .etank span{font-size:10px;color:var(--text3);margin-top:2px}
 .emsg{font-size:12.5px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);line-height:1.45}
 .emsg.err{color:var(--red-dark)}.emsg.warn{color:var(--amber-dark)}
+.efix{margin-top:8px;background:var(--surface2,rgba(127,127,127,.06));border-radius:10px;padding:10px}
+.efix-t{font-size:12.5px;line-height:1.45;color:var(--text2);margin-bottom:8px}.efix-t b{color:var(--text)}
+.efix table{width:100%;border-collapse:collapse;font-size:13px}
+.efix th{text-align:left;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);padding:0 6px 4px}
+.efix td{padding:4px 6px;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.efix td input{width:100%;min-width:90px;font-family:'Roboto Mono',monospace;font-size:14px;padding:6px 8px}
+.efix tr.bad td{background:var(--red-bg)}.efix tr.bad td:first-child{color:var(--red-dark);font-weight:600}
+.efix tr.now td{background:var(--amber-bg)}.efix tr.now .small{font-size:10.5px;color:var(--amber-dark);white-space:normal}
 .ebanner{background:var(--amber-bg);color:var(--amber-dark);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px;line-height:1.45}
 /* Historial de cargas en el dashboard de unidad */
 .cg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}
@@ -615,7 +623,7 @@ let ST = {
   // cargaWarnSig: firma del borrador cuando se mostraron las advertencias; si
   // vuelven a tocar Guardar sin cambiar nada, eso es la confirmación.
   cargas:[], cargaSel:[], cargaIds:[], cargaDraft:{}, cargaFecha:'', cargaCity:'all', cargaQ:'',
-  cargaErr:'', cargaMsgs:{}, cargaWarnSig:null, focusId:null,
+  cargaErr:'', cargaMsgs:{}, cargaFix:{}, cargaFixErr:{}, cargaWarnSig:null, focusId:null,
   // Fase 2: pestañas del hub (registrar | consumo | revision), consumo mensual
   // (vista cargas_mensual, se pide al abrir la pestaña) y cargas con
   // advertencia sin revisar (solo admin).
@@ -1042,6 +1050,9 @@ const REPORT_TYPE_COLORS = {svc:'var(--green)', svc_trans:'var(--green)', svc_di
 function esLogDeOrden(l){ return l.type==='compra'; }
 // Una orden cuenta como "por pagar" mientras no esté pagada ni rechazada.
 function ocPorPagar(status){ return status!=='pagada' && status!=='rechazada'; }
+// Solo las órdenes pagadas suman al gasto/monto total; pendientes, autorizadas
+// y rechazadas (anuladas) no cuentan.
+function ocSumaAlTotal(status){ return status==='pagada'; }
 
 // ─── COMPRAS A STOCK ─────────────────────────────────────────────────────────
 // Una compra a stock es una orden sin unidad: se captura contra una ciudad y
@@ -1157,7 +1168,9 @@ function tallerMatch(r,q){
 function tallerCosto(r,isAdmin){ return r.origen==='compra'&&!isAdmin ? null : r.costo; }
 function tallerTotals(rows,isAdmin){
   let gasto=0, porPagar=0;
-  rows.forEach(r=>{ const c=tallerCosto(r,isAdmin); if(c==null) return; gasto+=c; if(r.origen==='compra'&&ocPorPagar(r.pago)) porPagar+=c; });
+  rows.forEach(r=>{ const c=tallerCosto(r,isAdmin); if(c==null) return;
+    if(r.origen!=='compra'||ocSumaAlTotal(r.pago)) gasto+=c;
+    else if(ocPorPagar(r.pago)) porPagar+=c; });
   return {gasto,porPagar};
 }
 function tallerRowHtml(r,opts){
@@ -1190,7 +1203,7 @@ function tallerListHtml(rows,opts){
   let h=`<div class="rcard" style="padding:4px 14px">
     <div class="kv"><span>Registros${q?' encontrados':''}</span><b>${list.length}</b></div>
     <div class="kv"><span>${opts.isAdmin?'Gasto total':'Gasto (sin montos de órdenes)'}</span><b>${mxn(gasto)}</b></div>
-    ${porPagar?`<div class="kv"><span>De eso, órdenes por pagar</span><b style="color:var(--amber-dark)">${mxn(porPagar)}</b></div>`:''}
+    ${porPagar?`<div class="kv"><span>Órdenes por pagar (no suman)</span><b style="color:var(--amber-dark)">${mxn(porPagar)}</b></div>`:''}
   </div><div class="card">`;
   list.forEach(r=>{ h+=tallerRowHtml(r,opts); });
   return h+`</div>`;
@@ -1256,7 +1269,7 @@ async function doLogout(){
   await sb.auth.signOut();
   ST.auth=null; ST.role=null; ST.authEmail=null; ST.busId=null; ST.buses=[]; ST.logs=[]; ST.ordenes=[]; ST.adminFilter='all'; ST.view='home';
   ST.bases=[]; ST.operadores=[]; ST.operadorAlias=[]; ST.chequeos=[]; ST.chqSignedUrlCache={};
-  ST.cargas=[]; ST.cargaSel=[]; ST.cargaIds=[]; ST.cargaDraft={}; ST.cargaMsgs={}; ST.cargaErr=''; ST.cargaWarnSig=null;
+  ST.cargas=[]; ST.cargaSel=[]; ST.cargaIds=[]; ST.cargaDraft={}; ST.cargaMsgs={}; ST.cargaFix={}; ST.cargaFixErr={}; ST.cargaErr=''; ST.cargaWarnSig=null;
   ST.cargaTab='registrar'; ST.consumo=null; ST.cargasRevision=[]; ST.cargasMesBus={};
   render();
 }
@@ -1988,7 +2001,7 @@ function renderReport(){
   const isAdmin=ST.role==='admin';
   const buses=cityBuses().slice().sort(cmpUnidad);
   const rows=applyReportFilters();
-  const totalCost=rows.reduce((s,r)=>s+r.costo,0);
+  const totalCost=rows.filter(r=>r.origen!=='compra'||ocSumaAlTotal(r.pago)).reduce((s,r)=>s+r.costo,0);
   const porPagar=rows.filter(r=>r.origen==='compra'&&ocPorPagar(r.pago));
   const totalPorPagar=porPagar.reduce((s,r)=>s+r.costo,0);
   const uniqBuses=new Set(rows.map(r=>r.busId)).size;
@@ -2036,7 +2049,7 @@ function renderReport(){
 
   h+=`<div class="rpt-kpi-row" style="grid-template-columns:repeat(${isAdmin?4:2},1fr)">
     <div class="kpi"><div class="kl">Registros</div><div class="kv">${rows.length}</div><div class="ks">en filtro actual</div></div>
-    ${isAdmin?`<div class="kpi"><div class="kl">Gasto total</div><div class="kv">${mxn(totalCost)}</div><div class="ks">bitácora + compras</div></div>`:''}
+    ${isAdmin?`<div class="kpi"><div class="kl">Gasto total</div><div class="kv">${mxn(totalCost)}</div><div class="ks">bitácora + compras pagadas</div></div>`:''}
     ${isAdmin?`<div class="kpi"><div class="kl">Pendiente por pagar</div><div class="kv${totalPorPagar?' alert':''}">${mxn(totalPorPagar)}</div><div class="ks">${porPagar.length} orden(es) sin pagar</div></div>`:''}
     <div class="kpi"><div class="kl">Unidades</div><div class="kv">${uniqBuses}</div><div class="ks">distintas en resultados</div></div>
   </div>`;
@@ -2819,7 +2832,8 @@ function renderComprasHub(){
   const isAdmin=ST.role==='admin';
   const buses=cityBuses().slice().sort(cmpUnidad);
   const rows=applyComprasFilters();
-  const totalMonto=rows.reduce((s,o)=>s+Number(o.monto||0),0);
+  const pagadas=rows.filter(o=>ocSumaAlTotal(o.status));
+  const totalMonto=pagadas.reduce((s,o)=>s+Number(o.monto||0),0);
   const uniqBuses=new Set(rows.filter(o=>!ocEsStock(o)).map(o=>o.bus_id)).size;
   const hasFilters=ST.pcBus!=='all'||ST.pcTipo!=='all'||ST.pcStatus!=='all'||ST.pcFrom||ST.pcTo;
 
@@ -2858,8 +2872,8 @@ function renderComprasHub(){
 
   h+=`<div class="rpt-kpi-row" style="grid-template-columns:repeat(${isAdmin?4:2},1fr)">
     <div class="kpi"><div class="kl">Órdenes</div><div class="kv">${rows.length}</div><div class="ks">en filtro actual</div></div>
-    ${isAdmin?`<div class="kpi"><div class="kl">Monto total</div><div class="kv">${mxn(totalMonto)}</div><div class="ks">filtrado</div></div>`:''}
-    ${isAdmin?`<div class="kpi"><div class="kl">Promedio por orden</div><div class="kv">${rows.length?mxn(totalMonto/rows.length):'—'}</div><div class="ks">filtrado</div></div>`:''}
+    ${isAdmin?`<div class="kpi"><div class="kl">Monto total</div><div class="kv">${mxn(totalMonto)}</div><div class="ks">solo pagadas (${pagadas.length})</div></div>`:''}
+    ${isAdmin?`<div class="kpi"><div class="kl">Promedio por orden</div><div class="kv">${pagadas.length?mxn(totalMonto/pagadas.length):'—'}</div><div class="ks">pagadas</div></div>`:''}
     <div class="kpi"><div class="kl">Unidades</div><div class="kv">${uniqBuses}</div><div class="ks">distintas en resultados</div></div>
   </div>`;
 
@@ -3792,7 +3806,7 @@ function exportCSV(){
 const CARGA_RECIENTES=20;      // por unidad (vista cargas_recientes): recencia, km/L e historial
 const CARGA_SALTO_KM=1500;
 const CARGA_REND_TOL=0.35;
-const CARGA_FLAG_LBL={km_menor:'Odómetro menor', km_mayor:'Mayor a carga posterior', salto_km:'Salto de km', exceso_litros:'Excede tanque', rendimiento_anomalo:'Rendimiento atípico'};
+const CARGA_FLAG_LBL={km_menor:'Odómetro menor', km_mayor:'Mayor a carga posterior', salto_km:'Salto de km', exceso_litros:'Excede tanque', rendimiento_anomalo:'Rendimiento atípico', odo_corregido:'Odómetro corregido'};
 
 // Se traen las últimas CARGA_RECIENTES cargas de cada unidad (no una ventana
 // de días): el tamaño queda acotado a unidades × 20 aunque el historial crezca,
@@ -3878,14 +3892,18 @@ function cargaCheck(bus,d){
   if(l==null||Number.isNaN(l)||l<=0) err.push('Captura los litros (mayor a 0).');
   if(o==null) err.push('Captura el odómetro.');
   if(err.length) return {err,warn};
+  // Captura atrasada: el odómetro no puede pasar el de una carga con fecha
+  // posterior. Es error duro (antes era el flag km_mayor); la base lo vuelve a
+  // validar con el trigger cargas_no_mayor_posterior.
+  const {prev,next}=cargaVecinas(bus.id,ST.cargaFecha||hoyLocal());
+  // fix:true abre bajo el renglón la tabla de últimas cargas para corregir.
+  if(next && o>next.odometro){ err.push(`El odómetro no puede ser mayor que el de la carga del ${fechaCorta(next.fecha)} (${fmt(next.odometro)} km).`); return {err,warn,fix:true}; }
   // Referencia = la carga anterior a esta fecha (no buses.km, que también lo
   // mueven checklists y servicios). Sin cargas previas, buses.km sirve solo
   // para cachar un dedazo en la primera carga.
-  const {prev,next}=cargaVecinas(bus.id,ST.cargaFecha||hoyLocal());
   const last=prev?prev.odometro:(bus.km||0), lbl=prev?`la carga del ${fechaCorta(prev.fecha)}`:'el odómetro de la unidad';
   if(last>0 && o<last) warn.push({flag:'km_menor', msg:`Es menor que ${lbl} (${fmt(last)} km), ¿seguro?`});
   else if(last>0 && o-last>CARGA_SALTO_KM) warn.push({flag:'salto_km', msg:`Salto de ${fmt(o-last)} km desde ${lbl}.`});
-  if(next && o>next.odometro) warn.push({flag:'km_mayor', msg:`Es mayor que la carga posterior del ${fechaCorta(next.fecha)} (${fmt(next.odometro)} km), ¿seguro?`});
   if(bus.capacidad_tanque && l>Number(bus.capacidad_tanque)) warn.push({flag:'exceso_litros', msg:`${fmtL(l)} L es más que la capacidad del tanque (${fmtL(bus.capacidad_tanque)} L).`});
   if(d.full){
     const hist=busCargas(bus.id);
@@ -4048,7 +4066,68 @@ function cargaEntryRow(b,i,isLast){
       value="${escHtml(d.o)}" oninput="cargaInput(${i},'o',this.value)" onkeydown="cargaKey(event,${i},'o')">
       <div class="ehint" id="cg-h-${i}">${cargaHint(b,d.o)}</div></div>
     <label class="etank"><input type="checkbox" ${d.full?'checked':''} onchange="cargaInput(${i},'full',this.checked)"><span>lleno</span></label>
-  </div>${err?`<div class="emsg err">${m.err.join('<br>')}</div>`:warn?`<div class="emsg warn">${m.warn.map(w=>'⚠ '+w.msg).join('<br>')}</div>`:''}</div>`;
+  </div>${err?`<div class="emsg err">${m.err.join('<br>')}</div>${m.fix?cargaFixTable(b):''}`:warn?`<div class="emsg warn">${m.warn.map(w=>'⚠ '+w.msg).join('<br>')}</div>`:''}</div>`;
+}
+// ── Corrección de odómetros ──
+// Cuando una captura atrasada choca con una carga posterior, se muestran las 7
+// cargas más recientes de la unidad (más las que chocan, si son más viejas) con
+// el odómetro editable. El error puede estar en lo que se está capturando (se
+// corrige arriba) o en una carga ya guardada (se corrige aquí). La corrección
+// pasa por la RPC corregir_odometros_cargas: valida el orden en la base, marca
+// la carga como odo_corregido y la manda a Por revisar con el valor anterior.
+const CARGA_FIX_N=7;
+function cargaFixTable(b){
+  const fecha=ST.cargaFecha||hoyLocal(), o=parseOdo(cargaDraftOf(b.id).o);
+  const all=busCargas(b.id);
+  const choca=c=>String(c.fecha)>fecha && o!=null && c.odometro<o;
+  const list=all.slice(0,CARGA_FIX_N);
+  all.filter(choca).forEach(c=>{ if(!list.includes(c)) list.push(c); });
+  list.sort((x,y)=>String(y.fecha).localeCompare(String(x.fecha))||y.odometro-x.odometro);
+  const d=cargaDraftOf(b.id);
+  const actual=`<tr class="now"><td>${fechaCorta(fecha)}</td><td class="num">${escHtml(d.l||'—')}</td>
+    <td><b class="num">${o!=null?fmt(o):'—'}</b><div class="small">Esta captura · se corrige arriba</div></td></tr>`;
+  let rows='', puesta=false;
+  list.forEach(c=>{
+    if(!puesta && String(c.fecha)<=fecha){ rows+=actual; puesta=true; }
+    const v=ST.cargaFix[c.id]??String(c.odometro);
+    rows+=`<tr class="${choca(c)?'bad':''}"><td>${fechaCorta(c.fecha)}</td><td class="num">${fmtL(c.litros)}${c.tanque_lleno?'':' <span class="faint">p</span>'}</td>
+      <td><input type="text" inputmode="numeric" autocomplete="off" data-id="${c.id}" value="${escHtml(v)}" aria-label="Odómetro de la carga del ${fechaCorta(c.fecha)}"
+        oninput="ST.cargaFix[this.dataset.id]=this.value"></td></tr>`;
+  });
+  if(!puesta) rows+=actual;
+  const e=ST.cargaFixErr[b.id];
+  return `<div class="efix">
+    <div class="efix-t"><b>Estas son las últimas cargas de la ${escHtml(b.name)}.</b> Busca dónde está el error y corrígelo: puede ser el odómetro que estás capturando (arriba) o el de una carga anterior (aquí). En rojo, las que chocan con tu captura.</div>
+    <table><thead><tr><th>Fecha</th><th>Litros</th><th>Odómetro (km)</th></tr></thead><tbody>${rows}</tbody></table>
+    ${e?`<div class="modal-err" style="margin:8px 0 0">${escHtml(e)}</div>`:''}
+    <button class="btn2 sm" style="margin-top:8px" data-bus="${escHtml(b.id)}" onclick="doCorregirCargas(this.dataset.bus)" ${ST.saving?'disabled':''}>Guardar correcciones</button>
+  </div>`;
+}
+async function doCorregirCargas(busId){
+  if(ST.saving||!sb) return;
+  const bus=ST.buses.find(x=>x.id===busId); if(!bus) return;
+  const cambios=[];
+  for(const c of busCargas(busId)){
+    const raw=ST.cargaFix[c.id]; if(raw==null) continue;
+    const v=parseOdo(raw);
+    if(v==null||v<=0){ ST.cargaFixErr[busId]=`Odómetro vacío en la carga del ${fechaCorta(c.fecha)}.`; render(); return; }
+    if(v!==c.odometro) cambios.push({id:c.id, odometro:v});
+  }
+  if(!cambios.length){ ST.cargaFixErr[busId]='No cambiaste ningún odómetro de la tabla. Si el error está en tu captura, corrígelo arriba y toca Guardar.'; render(); return; }
+  ST.saving=true; ST.cargaFixErr[busId]=''; render();
+  const {data,error}=await sb.rpc('corregir_odometros_cargas',{cambios});
+  ST.saving=false;
+  if(error){ ST.cargaFixErr[busId]='No se guardó ninguna corrección: '+cargaErrMsg(error); render(); return; }
+  (data||[]).forEach(n=>{
+    const i=ST.cargas.findIndex(c=>c.id===n.id); if(i>=0) ST.cargas[i]={...ST.cargas[i],...n};
+    delete ST.cargaFix[n.id];
+    if(n.odometro>(bus.km||0)) bus.km=n.odometro;
+    if(ST.role==='admin') ST.cargasRevision=[n,...ST.cargasRevision.filter(c=>c.id!==n.id)];
+  });
+  ST.consumo=null;
+  // Se vuelve a validar el renglón con los odómetros ya corregidos.
+  ST.cargaMsgs[busId]=cargaCheck(bus,cargaDraftOf(busId)); ST.cargaWarnSig=null; ST.cargaErr='';
+  showToast(cambios.length===1?'Odómetro corregido':`${cambios.length} odómetros corregidos`);
 }
 // Bajo el odómetro: carga anterior (a la fecha capturada) en gris + delta en vivo.
 // Sin cargas previas se muestra el odómetro de la unidad como guía.
@@ -4082,7 +4161,7 @@ async function doSaveCargas(){
   buses.forEach((b,i)=>{ const r=cargaCheck(b,cargaDraftOf(b.id)); msgs[b.id]=r; if(r.err.length){ nErr++; if(firstErr<0) firstErr=i; } else if(r.warn.length) nWarn++; });
   ST.cargaMsgs=msgs; ST.cargaErr='';
   if(nErr){
-    ST.cargaErr = nErr===1&&buses.length===1 ? 'Falta un dato. No se guardó nada.' : `${nErr} renglón(es) incompletos. No se guardó nada.`;
+    ST.cargaErr = nErr===1&&buses.length===1 ? 'Hay un dato que corregir. No se guardó nada.' : `${nErr} renglón(es) con datos que corregir. No se guardó nada.`;
     ST.cargaWarnSig=null;
     const d=cargaDraftOf(buses[firstErr].id);
     ST.focusId=(parseLitros(d.l)>0?'cg-o-':'cg-l-')+firstErr;
@@ -4109,7 +4188,7 @@ async function doSaveCargas(){
   ST.cargaIds.forEach(id=>{ delete ST.cargaDraft[id]; });
   ST.cargaSel=ST.cargaSel.filter(id=>!ST.cargaIds.includes(id));
   const back=ST.cargaBack || (ST.action==='carga' ? '/unidad/'+encodeURIComponent(ST.busId) : '/cargas');
-  ST.cargaMsgs={}; ST.cargaWarnSig=null; ST.cargaBack=null; ST.cargaFecha='';
+  ST.cargaMsgs={}; ST.cargaFix={}; ST.cargaFixErr={}; ST.cargaWarnSig=null; ST.cargaBack=null; ST.cargaFecha='';
   navigate(back);
   showToast(rows.length===1?'Carga guardada':`${rows.length} cargas guardadas`);
 }
@@ -4378,7 +4457,7 @@ function renderRevision(){
   let h=`<div class="small faint" style="margin:0 2px 10px">Cargas guardadas con advertencia. Márcalas correctas o elimínalas. Eliminar una carga no regresa el odómetro: si la lectura estaba mal, usa Ajustar odómetro.</div>`;
   list.forEach(c=>{
     const b=ST.buses.find(x=>x.id===c.bus_id);
-    const odoFlag=(c.flags||[]).some(f=>f==='km_menor'||f==='km_mayor'||f==='salto_km');
+    const odoFlag=(c.flags||[]).some(f=>f==='km_menor'||f==='km_mayor'||f==='salto_km'||f==='odo_corregido');
     h+=`<div class="card2" style="margin-bottom:10px">
       <div class="between" style="align-items:flex-start">
         <div><span class="num" style="font-size:22px;font-weight:700">${b?escHtml(b.name):'—'}</span>
@@ -4388,6 +4467,7 @@ function renderRevision(){
       <div class="kv"><span>Litros</span><b class="num">${fmtL(c.litros)} L${c.tanque_lleno?'':' (parcial)'}${b?.capacidad_tanque?` <span class="faint" style="font-weight:400">de ${fmtL(b.capacidad_tanque)}</span>`:''}</b></div>
       <div class="kv"><span>Odómetro capturado</span><b class="num">${fmt(c.odometro)} km</b></div>
       ${b?`<div class="kv"><span>Odómetro actual de la unidad</span><b class="num">${b.km?fmt(b.km)+' km':'—'}</b></div>`:''}
+      ${c.notas?`<div class="small muted" style="margin-top:6px;white-space:pre-line">${escHtml(c.notas)}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="btn2 sm ate" onclick="doRevisarCarga('${c.id}')">Correcta</button>
         ${odoFlag&&b?`<button class="btn2 sm" data-id="${escHtml(b.id)}" onclick="navigate('/unidad/'+encodeURIComponent(this.dataset.id)+'/odometro')">Ajustar odómetro</button>`:''}
