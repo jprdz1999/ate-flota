@@ -10,7 +10,7 @@ const db = new PGlite({ extensions: { pgcrypto } });
 const file = f => readFileSync(f, 'utf8');
 
 await db.exec(file(new URL('./stub.sql', import.meta.url)));
-for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql']) {
+for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql', 'supabase_rol_fase3.sql']) {
   try { await db.exec(file(join(repo, f))); console.log('aplicado', f); }
   catch (e) { console.error('FALLÓ', f, e.message); process.exit(1); }
 }
@@ -169,6 +169,29 @@ check('el PIN no se guarda en claro', hash[0].pin_hash.startsWith('$2') && !hash
 const pw = await as('service', `select rol_password('${U.bolTala}') a, rol_password('${U.bolTala}') b, rol_password('${U.bolEst}') c`);
 check('contraseña interna: estable, distinta por cuenta, sin + / =', pw[0].a === pw[0].b && pw[0].a !== pw[0].c && /^[A-Za-z0-9_-]{43}$/.test(pw[0].a), pw);
 check('boletero no puede pedir contraseñas internas', isErr(await as('bolTala', `select rol_password('${U.bolTala}')`)));
+
+console.log('\n— Fase 3: preparar y copiar el rol');
+const tipoHoy = (await as('desp', `select rol_tipo_dia(rol_hoy()) t, (select count(*)::int from rol_horario where activo and tipo_dia = rol_tipo_dia(rol_hoy())) n`))[0];
+let p1 = await as('desp', `select rol_preparar_dia(rol_hoy()) n`);
+check(`preparar hoy crea las ${tipoHoy.n} salidas del horario ${tipoHoy.t}`, p1[0]?.n === tipoHoy.n, p1);
+check('preparar otra vez no duplica', (await as('gdlUser', `select rol_preparar_dia(rol_hoy()) n`))[0]?.n === 0);
+check('boletero no prepara', isErr(await as('bolTala', `select rol_preparar_dia(rol_hoy())`)));
+check('cuenta sin rol no prepara', isErr(await as('random', `select rol_preparar_dia(rol_hoy())`)));
+check('no se prepara un mes adelante', isErr(await as('desp', `select rol_preparar_dia(rol_hoy() + 30)`)));
+const B = (await as('desp', `select min(d)::int k from generate_series(0,5) d where rol_tipo_dia(rol_hoy()+d) = rol_tipo_dia(rol_hoy()+d+1)`))[0].k;
+const DB = `rol_hoy() + ${B}`, DC = `rol_hoy() + ${B + 1}`;
+await as('desp', `select rol_preparar_dia(${DB})`); await as('desp', `select rol_preparar_dia(${DC})`);
+const ay = await as('desp', `select id, base_id, hora, destino_id from rol_corridas where fecha = ${DB} and horario_id is not null order by base_id, hora limit 2`);
+await as('desp', `update rol_corridas set bus_id='765', operador_id='op1' where id='${ay[0].id}'`);
+await as('desp', `update rol_corridas set bus_id='754', operador_id='op2' where id='${ay[1].id}'`);
+await as('desp', `insert into rol_unidad_estado (bus_id, estado) values ('754','taller')`);
+const r0 = (await as('desp', `select rol_copiar_rol(${DC}) r`))[0]?.r;
+const fila = async k => (await as('desp', `select bus_id, operador_id from rol_corridas where fecha = ${DC} and (base_id, hora, destino_id) = ('${ay[k].base_id}','${ay[k].hora}','${ay[k].destino_id}') and horario_id is not null`))[0];
+check('copiar trae unidad y operador del último día con rol', r0?.copiadas === 2 && (await fila(0))?.bus_id === '765', r0);
+const f1 = await fila(1);
+check('la unidad en taller no se copia (sí su operador)', r0?.taller === 1 && f1?.bus_id === null && f1?.operador_id === 'op2', { r0, f1 });
+check('copiar otra vez no pisa lo ya llenado', (await as('desp', `select rol_copiar_rol(${DC}) r`))[0].r.copiadas === 0);
+check('boletero no copia', isErr(await as('bolTala', `select rol_copiar_rol(rol_hoy())`)));
 
 console.log(`\n${ok} bien, ${fail} mal`);
 process.exit(fail ? 1 : 0);

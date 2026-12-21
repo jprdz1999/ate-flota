@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/rol", "destination": "/rol.html" },
+    { "source": "/rol/:path*", "destination": "/rol.html" },
     { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
   ]
 }

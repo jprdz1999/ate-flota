@@ -1,0 +1,14 @@
+{
+  "name": "Rol ATE · Guadalajara – Etzatlán",
+  "short_name": "Rol ATE",
+  "description": "Rol diario y seguimiento de la ruta Guadalajara – Etzatlán",
+  "start_url": "/rol",
+  "scope": "/rol",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0d2b56",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

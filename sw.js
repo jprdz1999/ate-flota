@@ -4,7 +4,7 @@
 // sin tocar. La sincronización de datos capturados offline la maneja la app
 // (cola en localStorage), no el SW.
 const CACHE = 'ate-flota-v1';
-const ASSETS = ['/', '/index.html', '/chequeo.html', '/orden-compra.html', '/shared.css', '/manifest.json', '/icon.svg'];
+const ASSETS = ['/', '/index.html', '/chequeo.html', '/orden-compra.html', '/shared.css', '/manifest.json', '/icon.svg', '/rol.html', '/rol-manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -21,7 +21,8 @@ self.addEventListener('fetch', e => {
       .then(resp => { const cp = resp.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); return resp; })
       .catch(() => caches.match(e.request).then(r =>
         r || (e.request.mode === 'navigate'
-          ? caches.match(url.pathname.includes('chequeo') ? '/chequeo.html'
+          ? caches.match(url.pathname === '/rol' || url.pathname.startsWith('/rol/') ? '/rol.html'
+            : url.pathname.includes('chequeo') ? '/chequeo.html'
             : url.pathname.includes('orden-compra') ? '/orden-compra.html' : '/index.html')
           : undefined)))
   );

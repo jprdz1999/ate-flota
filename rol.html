@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d2b56">
+<title>Rol ATE · Guadalajara – Etzatlán</title>
+<link rel="manifest" href="/rol-manifest.json">
+<link rel="icon" href="/icon.svg">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;--navy:#0d2b56;--gold:#d9a521;--bg:#fff;--soft:#f4f5f7;--fg:#1c2430;--muted:#646d7a;--line:#e6e8ec;
+--ok:#1f8a4c;--warn:#b26f00;--bad:#c0392b;--done:#3a5fa8;--idle:#8a929e}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+button:disabled{cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.app{max-width:1040px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--navy);color:#fff;border-bottom:3px solid var(--gold);padding:12px 18px;display:flex;align-items:center;gap:12px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--navy)}
+header.top h1{font-size:17px;font-weight:600;margin:0}
+header.top .sub{font-size:13px;color:#c5cee0}
+header.top .sub .off{color:var(--gold);font-weight:600}
+header.top .who{margin-left:auto;text-align:right;font-size:13px;color:#c5cee0;flex:none}
+header.top .who button{color:#fff;font-weight:600;padding:6px 0 0;display:block;margin-left:auto}
+main{flex:1;padding:18px 18px 96px}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav.tabs[hidden]{display:none}
+nav.tabs button{flex:1;max-width:220px;padding:16px 4px 13px;color:var(--muted);border-bottom:3px solid transparent;font-size:16px}
+nav.tabs button[aria-selected="true"]{color:var(--navy);font-weight:600;border-bottom-color:var(--gold)}
+h2{font-size:22px;font-weight:600;color:var(--navy);margin:0 0 2px}
+.lead{color:var(--muted);margin:0 0 16px;font-size:14px}
+.btn{background:var(--navy);color:#fff;padding:12px 22px;border-radius:999px;font-weight:600}
+.btn.ghost{background:var(--soft);color:var(--navy)}
+.btn.sm{padding:8px 16px;font-size:14px}
+.btn.wide{width:100%;padding:15px;font-size:17px}
+.btn:disabled{opacity:.5}
+.cols{display:grid;gap:30px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:820px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.base h3{font-size:15px;font-weight:600;color:var(--navy);margin:0;padding:0 0 8px;border-bottom:2px solid var(--gold);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.base h3 small{font-size:12px;font-weight:400;color:var(--muted)}
+.base h3 small b{color:var(--bad);font-weight:600}
+.stopsel{display:flex;gap:4px 22px;flex-wrap:wrap;margin-bottom:14px}
+.stopsel button{padding:8px 0;color:var(--muted);border-bottom:3px solid transparent}
+.stopsel button[aria-pressed="true"]{color:var(--navy);font-weight:600;border-bottom-color:var(--gold)}
+.rolhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+.rrow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.9fr) minmax(0,1.25fr);gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);align-items:center}
+.rrow .hd{text-align:left;padding:4px 0;min-width:0}
+.rrow .hd .hr{display:block;font-weight:600;color:var(--fg)}
+.rrow .hd .dest{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere;line-height:1.25}
+.rrow.pasada .hd .hr{color:var(--muted);font-weight:400}
+.rrow.cancel .hd .hr{text-decoration:line-through;color:var(--muted)}
+.rrow.cancel .hd .dest::after{content:" · cancelada"}
+.cell{padding:9px 4px;border-radius:6px;font-weight:650;color:var(--navy);text-align:center;min-height:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--soft);font-size:16px}
+.cell.op{font-weight:500;font-size:14px}
+.cell.empty{color:var(--muted);font-weight:400;font-size:13px}
+.cell.alerta{color:var(--bad)}
+.rrow.cancel .cell{opacity:.45}
+.estados .fila{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);align-items:baseline}
+.estados .fila .t{color:var(--muted);font-size:14px}
+.estados .fila .l{font-weight:600;color:var(--navy);overflow-wrap:anywhere}
+.estados .fila .l.vacio{font-weight:400;color:var(--muted)}
+.resumen{display:flex;flex-wrap:wrap;gap:14px 28px;margin-top:22px}
+.resumen b{display:block;font-size:22px;color:var(--navy)}
+.resumen span{font-size:12px;color:var(--muted)}
+.resumen .bad b{color:var(--bad)}
+.note{font-size:12px;color:var(--muted);margin-top:14px}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.ulist button{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;padding:13px 2px;border-bottom:1px solid var(--line);align-items:baseline}
+.ulist .un{font-size:19px;font-weight:650;color:var(--navy)}
+.ulist .meta{font-size:13px;color:var(--muted)}
+.ulist .go{color:var(--muted)}
+.grupo{margin-bottom:26px}
+.sheet-bg{position:fixed;inset:0;background:rgba(10,20,40,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet-bg[hidden]{display:none}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto}
+.sheet h4{font-size:19px;font-weight:600;color:var(--navy);margin:0 0 4px}
+.sheet p{margin:0 0 14px;color:var(--muted);font-size:14px}
+.sheet .sec{font-size:13px;color:var(--muted);margin:16px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.grid button{padding:12px 6px;border-radius:10px;background:var(--soft);font-size:19px;font-weight:650;color:var(--navy);min-height:58px}
+.grid button.op{font-size:15px;font-weight:500;min-height:52px}
+.grid.ops{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.grid button small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.grid button:disabled{opacity:.4}
+.grid button.hl{background:#e6f4ec}
+.grid button.actual{outline:2px solid var(--gold)}
+.acts2{display:flex;flex-direction:column}
+.acts2 button{padding:15px 2px;border-bottom:1px solid var(--line);text-align:left;display:flex;justify-content:space-between;gap:8px;font-weight:500}
+.acts2 button.bad{color:var(--bad)}.acts2 button.ok{color:var(--ok)}
+.acts2 button.actual{color:var(--navy);font-weight:700}
+.sheet .close{margin-top:14px;width:100%;padding:13px;border-radius:999px;background:var(--soft);font-weight:600}
+input.campo{width:100%;padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px}
+input.campo.pin{letter-spacing:.35em;font-size:24px;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom,0px));background:var(--navy);color:#fff;padding:11px 20px;border-radius:999px;font-size:15px;z-index:30;max-width:92vw;text-align:center}
+.toast.err{background:var(--bad)}
+.toast[hidden]{display:none}
+.login{max-width:380px;margin:30px auto 0}
+.login label{display:block;font-size:14px;color:var(--muted);margin:16px 0 6px}
+.login .err{color:var(--bad);font-size:15px;margin-top:14px}
+.login .alt{display:block;margin:22px auto 0;color:var(--navy);font-weight:600;font-size:14px}
+.parecidos button{display:flex;justify-content:space-between;width:100%;padding:13px 2px;border-bottom:1px solid var(--line);text-align:left;font-weight:600;color:var(--navy)}
+.parecidos button small{font-weight:400;color:var(--muted)}
+.aviso{color:var(--warn);font-size:14px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top" id="top"></header>
+  <main id="main"></main>
+  <nav class="tabs" id="tabs" role="tablist" hidden></nav>
+</div>
+<div class="sheet-bg" id="sheetBg" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+'use strict';
+// ─── Configuración ───────────────────────────────────────────────────────────
+const SUPABASE_URL = 'https://mxxvphizdhinixnhtulm.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_WB81yFJaOP0p4b7wiCcWDg_ajhjT68G';
+const TZ = 'America/Mexico_City';
+const BASES = [['etzatlan', 'Etzatlán'], ['central_vieja_gdl', 'Guadalajara']];
+const BASE_NOMBRE = Object.fromEntries(BASES);
+const ESTADOS = [['disponible', 'Disponible'], ['local', 'Local'], ['taller', 'Taller'], ['descanso', 'Descanso']];
+const ESTADO_NOMBRE = Object.fromEntries(ESTADOS);
+const CACHE_PERFIL = 'ate-rol-perfil';
+
+// Sesión propia del módulo, guardada en el teléfono (no se cierra a diario).
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storageKey: 'ate-rol-sesion', storage: window.localStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+});
+
+const ST = {
+  fase: 'cargando',          // cargando | login | sinacceso | app
+  rol: null, parada: null, paradaNombre: '', nombre: '',
+  vista: null,               // rol | unidades | taquilla
+  dia: 0,                    // 0 hoy, 1 mañana
+  corridas: {},              // fecha -> [corrida]
+  destinos: {}, paradas: {}, unidades: [], operadores: [], config: { descanso_min: 20 },
+  actualizado: null, online: navigator.onLine,
+  loginModo: 'pin', loginErr: '', ocupado: false,
+};
+
+// ─── Utilidades ──────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function fechaMX(off = 0) {
+  const s = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  if (!off) return s;
+  const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + off); return d.toISOString().slice(0, 10);
+}
+function ahoraMin() {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+  return h * 60 + m;
+}
+const horaMX = d => new Intl.DateTimeFormat('es-MX', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+const hm = t => String(t || '').slice(0, 5);
+const aMin = t => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };
+const fmt = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const tipoDia = f => { const d = new Date(f + 'T12:00:00Z').getUTCDay(); return d >= 1 && d <= 4 ? 'L–J' : 'V–S–D'; };
+function nombreDia(f, corto) {
+  const s = new Date(f + 'T12:00:00Z').toLocaleDateString('es-MX', { weekday: corto ? 'short' : 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+const unitNum = n => { const m = String(n).match(/\d+/); return m ? +m[0] : 1e9; };
+const cmpUnidad = (a, b) => unitNum(a) - unitNum(b) || String(a).localeCompare(String(b));
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+function lev(a, b) {
+  const v = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = v[0]; v[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = v[j]; v[j] = Math.min(v[j] + 1, v[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return v[b.length];
+}
+const ratio = (a, b) => (a && b) ? 1 - lev(a, b) / Math.max(a.length, b.length) : 0;
+// Qué tanto se parece lo escrito a un nombre del catálogo (0 a 1). Tolera acentos,
+// errores de dedo, orden de nombre/apellido y escribir solo una parte.
+function parecido(escrito, nombre) {
+  const a = norm(escrito), b = norm(nombre);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const ta = a.split(' '), tb = b.split(' ');
+  const porPalabra = ta.reduce((s, x) => s + Math.max(...tb.map(y => ratio(x, y))), 0) / ta.length;
+  const ordenado = ratio([...ta].sort().join(' '), [...tb].sort().join(' '));
+  const parte = a.length >= 3 && b.includes(a) ? 0.85 : 0;
+  return Math.max(ratio(a, b), ordenado, parte, ta.length <= tb.length ? porPalabra * 0.95 : 0);
+}
+const titulo = s => s.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|\s)(\S)/g, (m, e, c) => e + c.toUpperCase());
+let tt;
+function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, err ? 4200 : 2600); }
+function mensajeError(e) {
+  if (!navigator.onLine) return 'Sin internet. No se guardó: intenta al volver la señal.';
+  const m = e?.message || '';
+  if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Sin conexión con el servidor. No se guardó.';
+  if (/permission|Sin permiso|row-level/i.test(m)) return 'Tu cuenta no tiene permiso para esto.';
+  return m || 'No se pudo guardar.';
+}
+const puedeDespachar = () => ST.rol === 'admin' || ST.rol === 'despachador';
+
+// ─── Sesión y perfil ─────────────────────────────────────────────────────────
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { ST.fase = 'login'; return render(); }
+  let perfil = null;
+  try {
+    const [r, p, n] = await Promise.all([sb.rpc('rol_mi_rol'), sb.rpc('rol_mi_parada'), sb.rpc('rol_mi_nombre')]);
+    if (r.error) throw r.error;
+    perfil = { uid: session.user.id, rol: r.data, parada: p.data, nombre: n.data };
+    localStorage.setItem(CACHE_PERFIL, JSON.stringify(perfil));
+  } catch (e) {
+    // Sin señal: se usa el último perfil conocido de esta misma cuenta.
+    const c = JSON.parse(localStorage.getItem(CACHE_PERFIL) || 'null');
+    if (c && c.uid === session.user.id) perfil = c;
+    else { ST.fase = 'login'; ST.loginErr = 'Sin conexión. Conéctate para entrar la primera vez.'; return render(); }
+  }
+  if (!perfil.rol) { ST.fase = 'sinacceso'; return render(); }
+  Object.assign(ST, { rol: perfil.rol, parada: perfil.parada, nombre: perfil.nombre || '', fase: 'app' });
+  ST.vista = vistaDeRuta();
+  render();
+  await cargarTodo();
+  suscribir();
+}
+
+function vistaDeRuta() {
+  const p = location.pathname.replace(/\/+$/, '');
+  const pedida = p.endsWith('/unidades') ? 'unidades' : p.endsWith('/dia') ? 'rol' : null;
+  const permitidas = puedeDespachar() ? ['rol', 'unidades'] : ['taquilla', 'unidades'];
+  return permitidas.includes(pedida) ? pedida : permitidas[0];
+}
+function ir(vista) {
+  ST.vista = vista;
+  const ruta = vista === 'unidades' ? '/rol/unidades' : vista === 'rol' ? '/rol/dia' : '/rol';
+  if (location.pathname !== ruta) history.pushState({}, '', ruta);
+  render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', () => { if (ST.fase === 'app') { ST.vista = vistaDeRuta(); render(); } });
+
+async function entrarPin(usuario, pin) {
+  const r = await fetch(SUPABASE_URL + '/functions/v1/rol-login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
+    body: JSON.stringify({ usuario, pin }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'No se pudo entrar.');
+  const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+  if (error) throw error;
+}
+async function entrarCorreo(email, password) {
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw new Error('Correo o contraseña incorrectos.');
+}
+async function salir() {
+  if (ST.canal) await sb.removeChannel(ST.canal);
+  ST.canal = null;
+  await sb.auth.signOut().catch(() => {});
+  localStorage.removeItem(CACHE_PERFIL);
+  Object.assign(ST, { fase: 'login', rol: null, parada: null, nombre: '', corridas: {}, loginErr: '' });
+  history.replaceState({}, '', '/rol');
+  cerrarHoja(); render();
+}
+
+// ─── Datos ───────────────────────────────────────────────────────────────────
+async function cargarCatalogos() {
+  const [d, c, p, u] = await Promise.all([
+    sb.from('rol_destinos').select('*'), sb.from('rol_config').select('*'),
+    sb.from('rol_paradas').select('id,nombre,orden'), sb.rpc('rol_unidades'),
+  ]);
+  if (d.data) ST.destinos = Object.fromEntries(d.data.map(x => [x.id, x]));
+  if (c.data) c.data.forEach(x => ST.config[x.clave] = x.valor);
+  if (p.data) ST.paradas = Object.fromEntries(p.data.map(x => [x.id, x]));
+  if (u.data) ST.unidades = u.data.sort((a, b) => cmpUnidad(a.nombre, b.nombre));
+  if (puedeDespachar()) await cargarOperadores();
+  for (const r of [d, c, p, u]) if (r.error) throw r.error;
+}
+async function cargarOperadores() {
+  const { data, error } = await sb.from('operadores').select('id,nombre_canonico,activo');
+  if (error) throw error;
+  ST.operadores = data.filter(o => o.activo !== false).sort((a, b) => a.nombre_canonico.localeCompare(b.nombre_canonico, 'es'));
+}
+async function cargarDia(f) {
+  if (!puedeDespachar()) return;
+  // El horario maestro ya viene cargado: se crean las salidas que falten (nunca duplica).
+  const p = await sb.rpc('rol_preparar_dia', { p_fecha: f });
+  if (p.error) console.warn('preparar', p.error.message);
+  const { data, error } = await sb.from('rol_corridas').select('*').eq('fecha', f).order('hora').order('creado_at');
+  if (error) throw error;
+  ST.corridas[f] = data;
+}
+async function cargarTodo() {
+  try {
+    await cargarCatalogos();
+    if (puedeDespachar()) await Promise.all([cargarDia(fechaMX(0)), cargarDia(fechaMX(1))]);
+    ST.actualizado = new Date();
+  } catch (e) {
+    console.error(e);
+    if (navigator.onLine) toast('No se pudieron cargar los datos. ' + mensajeError(e), true);
+  }
+  render();
+}
+async function recargarUnidades() {
+  const u = await sb.rpc('rol_unidades');
+  if (u.data) { ST.unidades = u.data.sort((a, b) => cmpUnidad(a.nombre, b.nombre)); ST.actualizado = new Date(); renderSuave(); }
+}
+
+// Tiempo real: lo que cambie otro usuario aparece aquí en segundos.
+function suscribir() {
+  if (ST.canal) sb.removeChannel(ST.canal);
+  let primera = true;
+  ST.canal = sb.channel('rol-' + Math.random().toString(36).slice(2))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rol_corridas' }, p => {
+      if (p.eventType === 'DELETE') {
+        for (const f in ST.corridas) ST.corridas[f] = ST.corridas[f].filter(c => c.id !== p.old.id);
+      } else mezclarCorrida(p.new);
+      ST.actualizado = new Date(); renderSuave();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rol_unidad_estado' }, () => recargarUnidades())
+    .subscribe(estado => {
+      // Al reconectar se recarga todo, por si algo cambió mientras no había señal.
+      if (estado === 'SUBSCRIBED') { if (!primera) cargarTodo(); primera = false; }
+    });
+}
+function mezclarCorrida(c) {
+  const l = ST.corridas[c.fecha];
+  if (!l) return;
+  const i = l.findIndex(x => x.id === c.id);
+  if (i >= 0) l[i] = c; else { l.push(c); l.sort((a, b) => a.hora.localeCompare(b.hora)); }
+}
+window.addEventListener('online', () => { ST.online = true; if (ST.fase === 'app') cargarTodo(); else render(); });
+window.addEventListener('offline', () => { ST.online = false; render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ST.fase === 'app' && (!ST.actualizado || Date.now() - ST.actualizado > 60000)) cargarTodo();
+});
+// Cada minuto se repinta (salidas que ya pasaron), salvo con un menú abierto.
+setInterval(() => { if (ST.fase === 'app' && $('sheetBg').hidden) renderSuave(); }, 60000);
+
+// Guarda un cambio de una salida; si falla, la regresa como estaba.
+async function guardarCorrida(c, cambios, okMsg) {
+  const antes = { ...c };
+  Object.assign(c, cambios); renderSuave();
+  const { data, error } = await sb.from('rol_corridas').update(cambios).eq('id', c.id).select().single();
+  if (error) { Object.assign(c, antes); renderSuave(); toast(mensajeError(error), true); return false; }
+  mezclarCorrida(data); ST.actualizado = new Date(); renderSuave();
+  if (okMsg) toast(okMsg);
+  return true;
+}
+
+// ─── Cálculos del rol ────────────────────────────────────────────────────────
+const duracion = c => ST.destinos[c.destino_id]?.duracion_min || 135;
+const descanso = () => Number(ST.config.descanso_min) || 20;
+const nombreOp = id => ST.operadores.find(o => o.id === id)?.nombre_canonico || '';
+const nombreUnidad = id => ST.unidades.find(u => u.bus_id === id)?.nombre || id;
+const estadoUnidad = id => ST.unidades.find(u => u.bus_id === id)?.estado || 'disponible';
+const nombreDestino = id => ST.destinos[id]?.nombre || id;
+// Unidades ocupadas a la hora de esta salida (van en otra corrida + descanso).
+function ocupadas(lista, corrida) {
+  const ini = aMin(corrida.hora), fin = ini + duracion(corrida) + descanso();
+  const res = {};
+  for (const c of lista) {
+    if (c.id === corrida.id || !c.bus_id || c.estado === 'cancelada') continue;
+    const a = aMin(c.hora), b = a + duracion(c) + descanso();
+    if (a < fin && ini < b) res[c.bus_id] = a <= ini ? 'ocupada hasta ' + fmt(b) : 'sale ' + hm(c.hora);
+  }
+  return res;
+}
+
+// ─── Render ──────────────────────────────────────────────────────────────────
+function render() { renderTop(); renderTabs(); renderMain(); }
+function renderSuave() { if (ST.fase === 'app') { renderTop(); renderMain(); } }
+
+function renderTop() {
+  let sub = '';
+  if (ST.fase === 'app') {
+    const f = fechaMX(ST.vista === 'rol' ? ST.dia : 0);
+    const act = ST.actualizado ? horaMX(ST.actualizado) : '—';
+    sub = `${esc(nombreDia(f))} · horario ${tipoDia(f)} · ` + (ST.online ? `actualizado ${act}` : `<span class="off">Sin internet</span> · última actualización ${act}`);
+  }
+  const quien = ST.fase === 'app'
+    ? `<div class="who">${esc(ST.nombre)}${ST.parada ? '<br>' + esc(ST.paradas[ST.parada]?.nombre || '') : ''}<button data-a="salir">Salir</button></div>` : '';
+  $('top').innerHTML = `<div><h1>Rol · Guadalajara – Etzatlán</h1><div class="sub">${sub}</div></div>${quien}`;
+}
+function renderTabs() {
+  const t = $('tabs');
+  if (ST.fase !== 'app') { t.hidden = true; return; }
+  const tabs = puedeDespachar() ? [['rol', 'Rol del día'], ['unidades', 'Unidades']] : [['taquilla', 'Taquilla'], ['unidades', 'Unidades']];
+  t.hidden = false;
+  t.innerHTML = tabs.map(([v, n]) => `<button role="tab" data-v="${v}" aria-selected="${ST.vista === v}">${n}</button>`).join('');
+}
+function renderMain() {
+  const m = $('main');
+  if (ST.fase === 'cargando') { m.innerHTML = '<div class="empty">Cargando…</div>'; return; }
+  if (ST.fase === 'login') { m.innerHTML = vistaLogin(); return; }
+  if (ST.fase === 'sinacceso') {
+    m.innerHTML = `<div class="login"><h2>Sin acceso al rol</h2><p class="lead">Tu cuenta no tiene permiso para este módulo. Pide acceso a tu administrador.</p><button class="btn ghost" data-a="salir">Salir</button></div>`;
+    return;
+  }
+  m.innerHTML = ST.vista === 'rol' ? vistaRol() : ST.vista === 'unidades' ? vistaUnidades() : vistaTaquilla();
+}
+
+function vistaLogin() {
+  const correo = ST.loginModo === 'correo';
+  return `<form class="login" id="fLogin" autocomplete="on">
+    <h2>Entrar</h2>
+    <p class="lead">${correo ? 'Con tu cuenta de ATE Flota.' : 'Con el usuario y el PIN que te dio tu administrador.'}</p>
+    ${correo ? `
+      <label for="lEmail">Correo</label><input class="campo" id="lEmail" type="email" autocomplete="username" autocapitalize="none" required>
+      <label for="lPass">Contraseña</label><input class="campo" id="lPass" type="password" autocomplete="current-password" required>`
+    : `
+      <label for="lUser">Usuario</label><input class="campo" id="lUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <label for="lPin">PIN de 6 números</label><input class="campo pin" id="lPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required>`}
+    <div style="margin-top:22px"><button class="btn wide" type="submit" ${ST.ocupado ? 'disabled' : ''}>${ST.ocupado ? 'Entrando…' : 'Entrar'}</button></div>
+    ${ST.loginErr ? `<div class="err" role="alert">${esc(ST.loginErr)}</div>` : ''}
+    <button type="button" class="alt" data-a="loginModo">${correo ? 'Entrar con usuario y PIN' : 'Entrar con correo de ATE Flota'}</button>
+  </form>`;
+}
+
+function vistaTaquilla() {
+  const p = ST.paradas[ST.parada]?.nombre || '';
+  return `<h2>Taquilla${p ? ' · ' + esc(p) : ''}</h2>
+    <p class="lead">Aquí vas a confirmar con un botón las unidades que pasan por tu parada.</p>
+    <div class="empty">Esta pantalla todavía está en preparación.<br>Mientras, en Unidades puedes marcar si una unidad está en taller.</div>`;
+}
+
+function vistaRol() {
+  const hoy = fechaMX(0), man = fechaMX(1), f = fechaMX(ST.dia);
+  const lista = ST.corridas[f];
+  const ahora = ahoraMin();
+  let h = `<h2>Rol del día</h2>
+    <p class="lead">El horario ${tipoDia(f)} ya está cargado. Solo asigna unidad y operador; cada cambio se guarda al momento y lo ven los demás.</p>
+    <div class="stopsel">
+      <button data-a="dia" data-d="0" aria-pressed="${ST.dia === 0}">Hoy · ${esc(nombreDia(hoy, true))}</button>
+      <button data-a="dia" data-d="1" aria-pressed="${ST.dia === 1}">Mañana · ${esc(nombreDia(man, true))}</button>
+    </div>`;
+  if (!lista) return h + `<div class="empty">${ST.online ? 'Cargando el rol…' : 'Sin internet. El rol se carga al volver la señal.'}</div>`;
+  if (!lista.length) return h + `<div class="empty">No hay salidas para este día en el horario maestro.</div>`;
+  h += `<div class="rolhead"><button class="btn ghost sm" data-a="copiar">Copiar rol anterior</button></div><div class="cols">`;
+  for (const [base, nb] of BASES) {
+    const l = lista.filter(c => c.base_id === base);
+    const sinU = l.filter(c => c.estado !== 'cancelada' && !c.bus_id).length;
+    h += `<div class="base"><h3>Salen de ${nb} <small>${l.length} salidas${sinU ? ` · <b>${sinU} sin unidad</b>` : ''}</small></h3>`;
+    for (const c of l) {
+      const pasada = ST.dia === 0 && aMin(c.hora) < ahora - 30;
+      const enTaller = c.bus_id && estadoUnidad(c.bus_id) === 'taller';
+      h += `<div class="rrow${pasada ? ' pasada' : ''}${c.estado === 'cancelada' ? ' cancel' : ''}">
+        <button class="hd" data-a="corrida" data-id="${c.id}"><span class="hr">${hm(c.hora)}</span><span class="dest">${esc(nombreDestino(c.destino_id))}</span></button>
+        <button class="cell${c.bus_id ? '' : ' empty'}${enTaller ? ' alerta' : ''}" data-a="unidad" data-id="${c.id}">${c.bus_id ? esc(nombreUnidad(c.bus_id)) + (enTaller ? ' · taller' : '') : 'Unidad'}</button>
+        <button class="cell op${c.operador_id ? '' : ' empty'}" data-a="operador" data-id="${c.id}">${c.operador_id ? esc(nombreOp(c.operador_id) || 'Operador') : 'Operador'}</button>
+      </div>`;
+    }
+    h += `</div>`;
+  }
+  h += `</div>`;
+  // Locales, taller y descanso
+  const activas = lista.filter(c => c.estado !== 'cancelada');
+  const roladas = new Set(activas.map(c => c.bus_id).filter(Boolean));
+  const por = e => ST.unidades.filter(u => u.estado === e).map(u => u.nombre);
+  const sinRol = ST.unidades.filter(u => u.estado === 'disponible' && !roladas.has(u.bus_id)).map(u => u.nombre);
+  const fila = (t, l) => `<div class="fila"><span class="t">${t}</span><span class="l${l.length ? '' : ' vacio'}">${l.length ? l.map(esc).join(' · ') : 'Ninguna'}</span></div>`;
+  h += `<div class="base estados" style="margin-top:28px"><h3>Locales, taller y descanso <small><button data-a="ir" data-v="unidades" style="color:var(--navy);font-weight:600">Cambiar</button></small></h3>
+    ${fila('Local', por('local'))}${fila('Taller', por('taller'))}${fila('Descanso', por('descanso'))}${fila('Sin rol', sinRol)}</div>`;
+  const sinUnidad = activas.filter(c => !c.bus_id).length, sinOp = activas.filter(c => !c.operador_id).length;
+  h += `<div class="resumen">
+    <div><b>${activas.length}</b><span>Salidas</span></div>
+    <div><b>${roladas.size}</b><span>Unidades roladas</span></div>
+    <div><b>${sinRol.length}</b><span>Disponibles sin rol</span></div>
+    <div><b>${por('taller').length}</b><span>En taller</span></div>
+    <div class="${sinUnidad ? 'bad' : ''}"><b>${sinUnidad}</b><span>Salidas sin unidad</span></div>
+    <div class="${sinOp ? 'bad' : ''}"><b>${sinOp}</b><span>Salidas sin operador</span></div>
+  </div>
+  <p class="note">Las primeras salidas se asignan la noche anterior; el resto del día se va rolando con las llegadas.</p>`;
+  return h;
+}
+
+function vistaUnidades() {
+  let h = `<h2>Unidades</h2><p class="lead">Marca dónde está cada unidad. Las que estén en taller no se pueden rolar.</p>`;
+  if (!ST.unidades.length) return h + `<div class="empty">${ST.online ? 'Cargando…' : 'Sin internet.'}</div>`;
+  for (const [e, n] of [['taller', 'En taller'], ['local', 'Local'], ['descanso', 'Descanso'], ['disponible', 'Disponibles']]) {
+    const l = ST.unidades.filter(u => u.estado === e);
+    h += `<div class="grupo base"><h3>${n} <small>${l.length}</small></h3><div class="ulist">`;
+    h += l.length ? l.map(u => `<button data-a="estado" data-bus="${esc(u.bus_id)}"><span class="un">${esc(u.nombre)}</span>
+      <span class="meta">${u.estado_at ? `${ESTADO_NOMBRE[u.estado]} desde ${esc(nombreDia(fechaDe(u.estado_at), true))} ${horaMX(new Date(u.estado_at))} · ${esc(u.estado_por || '')}` : 'Sin cambios registrados'}</span><span class="go">›</span></button>`).join('')
+      : `<div class="empty" style="padding:14px 0;text-align:left">Ninguna</div>`;
+    h += `</div></div>`;
+  }
+  return h;
+}
+const fechaDe = ts => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts));
+
+// ─── Hojas (menús que suben desde abajo) ─────────────────────────────────────
+let hojaHandler = null;
+function abrirHoja(html, handler, alAbrir) {
+  const s = $('sheet');
+  s.innerHTML = html + '<button class="close" data-a="cerrar">Cerrar</button>';
+  hojaHandler = handler;
+  $('sheetBg').hidden = false;
+  alAbrir && alAbrir();
+}
+function cerrarHoja() { $('sheetBg').hidden = true; $('sheet').innerHTML = ''; hojaHandler = null; }
+$('sheetBg').addEventListener('click', e => {
+  if (e.target.id === 'sheetBg') return cerrarHoja();
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.a === 'cerrar') return cerrarHoja();
+  hojaHandler && hojaHandler(b);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheetBg').hidden) cerrarHoja(); });
+
+const buscarCorrida = id => { for (const f in ST.corridas) { const c = ST.corridas[f].find(x => x.id === id); if (c) return c; } return null; };
+const tituloCorrida = c => `${hm(c.hora)} · ${BASE_NOMBRE[c.base_id] || c.base_id} → ${esc(nombreDestino(c.destino_id))}`;
+
+function hojaCorrida(c) {
+  const cancel = c.estado === 'cancelada';
+  abrirHoja(`<h4>${tituloCorrida(c)}</h4>
+    <p>${c.bus_id ? 'Unidad ' + esc(nombreUnidad(c.bus_id)) : 'Sin unidad'} · ${c.operador_id ? esc(nombreOp(c.operador_id)) : 'sin operador'}${c.sentido ? '' : ' · sin seguimiento por parada'}</p>
+    <div class="acts2">
+      ${cancel ? '' : `<button data-a="u">${c.bus_id ? 'Cambiar unidad' : 'Asignar unidad'} <span>›</span></button>
+      <button data-a="o">${c.operador_id ? 'Cambiar operador' : 'Asignar operador'} <span>›</span></button>
+      ${c.bus_id ? '<button data-a="qu">Quitar unidad <span>›</span></button>' : ''}
+      ${c.operador_id ? '<button data-a="qo">Quitar operador <span>›</span></button>' : ''}
+      <button class="bad" data-a="cancelar">Cancelar esta salida <span>›</span></button>`}
+      ${cancel ? '<button class="ok" data-a="reactivar">Reactivar esta salida <span>›</span></button>' : ''}
+    </div>`, async b => {
+    const a = b.dataset.a;
+    if (a === 'u') return hojaUnidad(c);
+    if (a === 'o') return hojaOperador(c);
+    cerrarHoja();
+    if (a === 'qu') guardarCorrida(c, { bus_id: null }, 'Unidad quitada');
+    if (a === 'qo') guardarCorrida(c, { operador_id: null }, 'Operador quitado');
+    if (a === 'cancelar') guardarCorrida(c, { estado: 'cancelada' }, `Salida ${hm(c.hora)} cancelada`);
+    if (a === 'reactivar') guardarCorrida(c, { estado: 'programada' }, `Salida ${hm(c.hora)} reactivada`);
+  });
+}
+
+function hojaUnidad(c) {
+  const lista = ST.corridas[c.fecha] || [];
+  const ocup = ocupadas(lista, c);
+  const otras = {};
+  lista.forEach(x => { if (x.bus_id && x.id !== c.id && x.estado !== 'cancelada') (otras[x.bus_id] ||= []).push(hm(x.hora)); });
+  const botones = ST.unidades.map(u => {
+    const taller = u.estado === 'taller', oc = ocup[u.bus_id];
+    const nota = taller ? 'taller' : oc ? oc : u.estado !== 'disponible' ? ESTADO_NOMBRE[u.estado].toLowerCase() : otras[u.bus_id] ? 'rolada ' + otras[u.bus_id][0] : 'libre';
+    return `<button data-bus="${esc(u.bus_id)}" class="${u.bus_id === c.bus_id ? 'actual' : (!taller && !oc && !otras[u.bus_id] && u.estado === 'disponible') ? 'hl' : ''}" ${taller || oc ? 'disabled' : ''}>${esc(u.nombre)}<small>${esc(nota)}</small></button>`;
+  }).join('');
+  abrirHoja(`<h4>Unidad para las ${hm(c.hora)} de ${BASE_NOMBRE[c.base_id]}</h4>
+    <p>Destino ${esc(nombreDestino(c.destino_id))}. En verde, las libres. Las de taller y las que van en otra corrida a esa hora no se pueden escoger.</p>
+    <div class="grid">${botones}</div>`, async b => {
+    if (!b.dataset.bus) return;
+    const bus = b.dataset.bus;
+    if (bus === c.bus_id) return cerrarHoja();
+    cerrarHoja();
+    const ok = await guardarCorrida(c, { bus_id: bus }, `${nombreUnidad(bus)} a las ${hm(c.hora)}`);
+    if (ok && !c.operador_id) hojaOperador(c);
+  });
+}
+
+// Operador: buscar, escoger, o agregar uno nuevo mostrando antes los parecidos.
+function hojaOperador(c) {
+  let q = '', confirmando = false;
+  const lista = ST.corridas[c.fecha] || [];
+  const salidas = {};
+  lista.forEach(x => { if (x.operador_id && x.id !== c.id && x.estado !== 'cancelada') (salidas[x.operador_id] ||= []).push(hm(x.hora)); });
+  const pinta = () => {
+    const el = $('opRes'); if (!el) return;
+    const nq = norm(q);
+    const exactos = ST.operadores.filter(o => norm(o.nombre_canonico) === nq);
+    const coinciden = nq ? ST.operadores.filter(o => norm(o.nombre_canonico).includes(nq)) : ST.operadores;
+    const parecidos = nq.length >= 2 ? ST.operadores
+      .map(o => ({ o, s: parecido(q, o.nombre_canonico) })).filter(x => x.s >= 0.6 && !coinciden.includes(x.o))
+      .sort((a, b) => b.s - a.s).slice(0, 5).map(x => x.o) : [];
+    const boton = o => `<button class="op${o.id === c.operador_id ? ' actual' : ''}" data-op="${esc(o.id)}">${esc(o.nombre_canonico)}<small>${salidas[o.id] ? 'salida ' + salidas[o.id][0] : '&nbsp;'}</small></button>`;
+    if (confirmando) {
+      const todos = [...coinciden, ...parecidos];
+      el.innerHTML = `<p class="aviso">Antes de agregar a “${esc(titulo(q))}”: ¿es alguno de estos?</p>
+        <div class="parecidos">${todos.map(o => `<button data-op="${esc(o.id)}">${esc(o.nombre_canonico)} <small>Es este</small></button>`).join('')}</div>
+        <div style="margin-top:16px"><button class="btn wide" data-a="nuevoOk">No, es nuevo: agregar a ${esc(titulo(q))}</button></div>`;
+      return;
+    }
+    let h = '';
+    if (!ST.operadores.length && !nq) h += `<p>Todavía no hay operadores en el catálogo. Escribe el nombre para agregarlo.</p>`;
+    if (coinciden.length) h += `<div class="grid ops">${coinciden.map(boton).join('')}</div>`;
+    else if (nq) h += `<p>No hay ningún operador que se llame así.</p>`;
+    if (parecidos.length) h += `<div class="sec">Nombres parecidos</div><div class="grid ops">${parecidos.map(boton).join('')}</div>`;
+    if (nq.length >= 2 && !exactos.length) h += `<div style="margin-top:16px"><button class="btn ghost wide" data-a="nuevo">Agregar a “${esc(titulo(q))}” como operador nuevo</button></div>`;
+    el.innerHTML = h;
+  };
+  abrirHoja(`<h4>¿Quién maneja${c.bus_id ? ' la ' + esc(nombreUnidad(c.bus_id)) : ''}?</h4>
+    <p>Salida ${hm(c.hora)} de ${BASE_NOMBRE[c.base_id]} a ${esc(nombreDestino(c.destino_id))}.</p>
+    <input class="campo" id="opQ" placeholder="Buscar o escribir nombre" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div id="opRes" style="margin-top:12px"></div>`, async b => {
+    if (b.dataset.op) {
+      cerrarHoja();
+      if (b.dataset.op !== c.operador_id) guardarCorrida(c, { operador_id: b.dataset.op }, `${nombreOp(b.dataset.op)} a las ${hm(c.hora)}`);
+      return;
+    }
+    if (b.dataset.a === 'nuevo') {
+      const hay = ST.operadores.some(o => norm(o.nombre_canonico).includes(norm(q)) || parecido(q, o.nombre_canonico) >= 0.6);
+      if (hay) { confirmando = true; return pinta(); }
+      return crearOperador(c, q);
+    }
+    if (b.dataset.a === 'nuevoOk') return crearOperador(c, q);
+  }, () => {
+    const i = $('opQ');
+    i.addEventListener('input', () => { q = i.value; confirmando = false; pinta(); });
+    pinta();
+    cargarOperadores().then(pinta).catch(() => {});
+  });
+}
+async function crearOperador(c, q) {
+  const nombre = titulo(q);
+  if (nombre.length < 2) return;
+  const op = { id: crypto.randomUUID(), nombre_canonico: nombre, creado_por: ST.nombre || null };
+  cerrarHoja();
+  const { error } = await sb.from('operadores').insert(op);
+  if (error) return toast(mensajeError(error), true);
+  ST.operadores.push({ ...op, activo: true });
+  ST.operadores.sort((a, b) => a.nombre_canonico.localeCompare(b.nombre_canonico, 'es'));
+  guardarCorrida(c, { operador_id: op.id }, `${nombre} agregado y asignado a las ${hm(c.hora)}`);
+}
+
+function hojaEstado(bus) {
+  const u = ST.unidades.find(x => x.bus_id === bus); if (!u) return;
+  const asign = [];
+  for (const f of [fechaMX(0), fechaMX(1)]) (ST.corridas[f] || []).forEach(c => { if (c.bus_id === bus && c.estado !== 'cancelada') asign.push(`${nombreDia(f, true)} ${hm(c.hora)}`); });
+  abrirHoja(`<h4>Unidad ${esc(u.nombre)}</h4>
+    <p>Ahora: ${ESTADO_NOMBRE[u.estado]}${u.estado_at ? ` desde ${horaMX(new Date(u.estado_at))} · ${esc(u.estado_por || '')}` : ''}</p>
+    <div class="acts2">${ESTADOS.map(([e, n]) => `<button data-e="${e}" class="${e === u.estado ? 'actual' : ''}">${n}<span>${e === u.estado ? 'actual' : '›'}</span></button>`).join('')}</div>`, async b => {
+    const e = b.dataset.e; if (!e) return;
+    cerrarHoja();
+    if (e === u.estado) return;
+    const antes = { ...u };
+    Object.assign(u, { estado: e, estado_at: new Date().toISOString(), estado_por: ST.nombre }); renderSuave();
+    const { error } = await sb.from('rol_unidad_estado').insert({ bus_id: bus, estado: e });
+    if (error) { Object.assign(u, antes); renderSuave(); return toast(mensajeError(error), true); }
+    toast(`${u.nombre}: ${ESTADO_NOMBRE[e]}`);
+    if (e === 'taller' && asign.length) toast(`${u.nombre} pasó a taller y tiene salidas (${asign.slice(0, 3).join(', ')}). Cámbiala en el rol.`, true);
+    recargarUnidades();
+  });
+}
+
+function hojaCopiar() {
+  const f = fechaMX(ST.dia);
+  abrirHoja(`<h4>Copiar rol anterior a ${esc(nombreDia(f))}</h4>
+    <p>Se llenan solo las salidas vacías con la unidad y el operador del último día que tenga rol, en la misma hora y destino. No se copian unidades que estén en taller. Lo que ya asignaste no se toca.</p>
+    <button class="btn wide" data-a="copiarOk">Copiar</button>`, async b => {
+    if (b.dataset.a !== 'copiarOk') return;
+    cerrarHoja();
+    const { data, error } = await sb.rpc('rol_copiar_rol', { p_fecha: f });
+    if (error) return toast(mensajeError(error), true);
+    if (!data.origen) return toast('No hay un rol anterior para copiar.', true);
+    await cargarDia(f); ST.actualizado = new Date(); renderSuave();
+    toast(`Copiado del ${nombreDia(data.origen, true)}: ${data.copiadas} salidas` + (data.taller ? ` · ${data.taller} unidades en taller no se copiaron` : '') + '. Revisa los huecos.');
+  });
+}
+
+// ─── Eventos ─────────────────────────────────────────────────────────────────
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.closest('#sheet')) return;
+  if (b.dataset.v && b.closest('#tabs')) return ir(b.dataset.v);
+  const a = b.dataset.a;
+  if (a === 'salir') return salir();
+  if (a === 'loginModo') { ST.loginModo = ST.loginModo === 'pin' ? 'correo' : 'pin'; ST.loginErr = ''; return render(); }
+  if (a === 'dia') { ST.dia = +b.dataset.d; return render(); }
+  if (a === 'ir') return ir(b.dataset.v);
+  if (a === 'copiar') return hojaCopiar();
+  if (a === 'estado') return hojaEstado(b.dataset.bus);
+  const c = b.dataset.id && buscarCorrida(b.dataset.id);
+  if (!c) return;
+  if (a === 'corrida') return hojaCorrida(c);
+  if (c.estado === 'cancelada') return hojaCorrida(c);
+  if (a === 'unidad') return hojaUnidad(c);
+  if (a === 'operador') return hojaOperador(c);
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'fLogin') return;
+  e.preventDefault();
+  if (ST.ocupado) return;
+  ST.ocupado = true; ST.loginErr = '';
+  const correo = ST.loginModo === 'correo';
+  const vals = correo ? [$('lEmail').value.trim(), $('lPass').value] : [$('lUser').value.trim(), $('lPin').value.trim()];
+  renderMain();
+  try {
+    if (!navigator.onLine) throw new Error('Sin internet. Conéctate para entrar.');
+    if (correo) await entrarCorreo(...vals); else await entrarPin(...vals);
+    ST.ocupado = false; ST.fase = 'cargando'; render();
+    await iniciar();
+  } catch (err) {
+    ST.ocupado = false; ST.loginErr = err.message || 'No se pudo entrar.'; render();
+    const campo = $(correo ? 'lEmail' : 'lUser'); if (campo) campo.value = vals[0];
+  }
+});
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && ST.fase === 'app') { ST.fase = 'login'; render(); } });
+
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+render();
+iniciar();
+</script>
+</body>
+</html>
