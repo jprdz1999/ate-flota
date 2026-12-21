@@ -11,6 +11,10 @@ grant execute on all functions in schema extensions to anon, authenticated, serv
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 create publication supabase_realtime;
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text);
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+create function vault.create_secret(s text, n text, d text) returns uuid language sql as $$ insert into vault.secrets(name,secret,description) values (n,s,d) returning id $$;
 
 create function public.jwt_cities() returns text language sql stable set search_path='' as $$ select nullif(auth.jwt() -> 'app_metadata' ->> 'cities', '') $$;
 create function public.jwt_role() returns text language sql stable set search_path='' as $$ select nullif(auth.jwt() -> 'app_metadata' ->> 'role', '') $$;

@@ -166,5 +166,9 @@ check('bloqueada, ni el PIN correcto entra', (await v('480213')).motivo === 'blo
 const hash = await as('service', `select pin_hash from rol_credenciales where user_id='${U.bolTala}'`);
 check('el PIN no se guarda en claro', hash[0].pin_hash.startsWith('$2') && !hash[0].pin_hash.includes('480213'));
 
+const pw = await as('service', `select rol_password('${U.bolTala}') a, rol_password('${U.bolTala}') b, rol_password('${U.bolEst}') c`);
+check('contraseña interna: estable, distinta por cuenta, sin + / =', pw[0].a === pw[0].b && pw[0].a !== pw[0].c && /^[A-Za-z0-9_-]{43}$/.test(pw[0].a), pw);
+check('boletero no puede pedir contraseñas internas', isErr(await as('bolTala', `select rol_password('${U.bolTala}')`)));
+
 console.log(`\n${ok} bien, ${fail} mal`);
 process.exit(fail ? 1 : 0);

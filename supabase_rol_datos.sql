@@ -1,5 +1,5 @@
 -- ═════════════════════════════════════════════════════════════════════════════
--- MÓDULO ROL ETZATLÁN — datos iniciales. NO APLICADO todavía.
+-- MÓDULO ROL ETZATLÁN — datos iniciales. APLICADO a producción 2026-12-21 (rol_etzatlan_datos).
 -- Va después de supabase_rol_etzatlan.sql. Todo es editable por el admin.
 -- ═════════════════════════════════════════════════════════════════════════════
 

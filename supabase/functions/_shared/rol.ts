@@ -4,9 +4,6 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 export const URL = Deno.env.get('SUPABASE_URL')!;
 export const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 export const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-// Secreto propio del módulo (supabase secrets set ROL_PASSWORD_SECRET=...).
-// NO cambiarlo: la contraseña real de cada cuenta de pasaje se deriva de él.
-const SECRET = Deno.env.get('ROL_PASSWORD_SECRET')!;
 // Dominio de los correos internos (no reciben correo; nadie los teclea).
 export const EMAIL_DOMAIN = Deno.env.get('ROL_EMAIL_DOMAIN') ?? 'pasaje.autobusesate.com';
 // Orígenes permitidos, separados por coma.
@@ -15,14 +12,13 @@ const ORIGINS = (Deno.env.get('ROL_ORIGINS') ?? 'https://ate-flota.vercel.app').
 export const admin = () => createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 export const publico = () => createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
 
-// La contraseña de Supabase NO es el PIN: es una cadena larga que solo conoce el
-// servidor. Así nadie puede probar PINs llamando directo a Supabase Auth; el
-// único camino es rol-login, que cuenta intentos por cuenta.
+// La contraseña de Supabase NO es el PIN: es una cadena larga que se calcula en
+// la base (rol_password, secreto en Vault). Así nadie puede probar PINs llamando
+// directo a Supabase Auth; el único camino es rol-login, que cuenta intentos.
 export async function passwordDe(userId: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SECRET),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('rol:' + userId)));
-  return btoa(String.fromCharCode(...sig)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]!));
+  const { data, error } = await admin().rpc('rol_password', { p_user: userId });
+  if (error || !data) throw new Error('rol_password');
+  return data as string;
 }
 
 function origenOk(req: Request) {

@@ -1,6 +1,6 @@
 -- ═════════════════════════════════════════════════════════════════════════════
 -- MÓDULO ROL ETZATLÁN (rama de pasaje) — esquema, permisos y lógica de servidor
--- Rama feature/rol-etzatlan. NO APLICADA todavía: se aplica solo con aprobación.
+-- Rama feature/rol-etzatlan. APLICADA a producción 2026-12-21 (migración rol_etzatlan_esquema).
 -- Orden de aplicación:
 --   1. supabase_rol_etzatlan.sql   (este archivo)
 --   2. supabase_rol_datos.sql      (paradas, tiempos provisionales, destinos, config)
@@ -496,9 +496,25 @@ begin
   return jsonb_build_object('ok', false, 'motivo', 'datos', 'restantes', max_int - cr.intentos - 1);
 end $$;
 
-revoke execute on function public.rol_set_pin(uuid, text), public.rol_verificar_pin(text, text)
+-- Contraseña REAL de la cuenta en Supabase Auth: HMAC del user_id con un secreto
+-- que vive en Vault (se genera aquí, nadie lo ve). No es el PIN: así nadie puede
+-- probar PINs llamando directo a Supabase Auth; el único camino es rol-login.
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'base64'), 'rol_password_secret',
+  'Secreto del módulo Rol Etzatlán. NO cambiar: las cuentas de pasaje dejarían de entrar.')
+ where not exists (select 1 from vault.secrets where name = 'rol_password_secret');
+
+create or replace function public.rol_password(p_user uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select translate(rtrim(encode(extensions.hmac('rol:' || p_user::text,
+           (select decrypted_secret from vault.decrypted_secrets where name = 'rol_password_secret'),
+           'sha256'), 'base64'), '='), '+/', '-_')
+$$;
+
+revoke execute on function public.rol_set_pin(uuid, text), public.rol_verificar_pin(text, text),
+  public.rol_password(uuid)
   from public, anon, authenticated;
-grant execute on function public.rol_set_pin(uuid, text), public.rol_verificar_pin(text, text)
+grant execute on function public.rol_set_pin(uuid, text), public.rol_verificar_pin(text, text),
+  public.rol_password(uuid)
   to service_role;
 
 -- ─── Operadores: columnas para el catálogo de pasaje (compatibles con chequeo.html) ─
