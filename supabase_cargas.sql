@@ -212,3 +212,69 @@ begin
 end $$;
 revoke execute on function public.corregir_odometros_cargas(jsonb) from public, anon;
 grant execute on function public.corregir_odometros_cargas(jsonb) to authenticated;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Descartar el km de una carga, conservando sus litros (2026-12-16). Aplicada
+-- vía el MCP de Supabase (migración cargas_km_descartado).
+-- Cuando el odómetro de una carga está mal y no se sabe el bueno, en vez de
+-- borrarla (se perdían los litros) se marca km_descartado:
+--   * sus litros siguen contando en el consumo (cargas_mensual no cambia);
+--   * su odómetro no abre ni cierra tramos de km/L, y no es referencia para
+--     validar otras capturas (trigger y RPC de corrección lo ignoran);
+--   * para el km/L, sus litros se suman al tramo lleno-a-lleno en cuyo rango de
+--     FECHA cae (no se puede ubicar por odómetro), igual que una parcial. Si se
+--     dejaran fuera, el tramo que la contiene saldría con km/L inflado.
+-- ═════════════════════════════════════════════════════════════════════════════
+alter table cargas add column if not exists km_descartado boolean not null default false;
+
+create or replace view cargas_rendimiento with (security_invoker = true) as
+with validas as (
+  select * from cargas where not km_descartado
+), llenas as (
+  select id, bus_id, fecha, odometro, created_at,
+         lag(odometro)   over w as odo_ini,
+         lag(fecha)      over w as fecha_ini,
+         lag(created_at) over w as creada_ini
+    from validas where tanque_lleno
+  window w as (partition by bus_id order by odometro, created_at)
+)
+select l.id as carga_id, l.bus_id, l.fecha,
+       l.odometro - l.odo_ini as km,
+       s.litros + coalesce(d.litros, 0) as litros,
+       round((l.odometro - l.odo_ini)::numeric / nullif(s.litros + coalesce(d.litros, 0), 0), 2) as km_l
+  from llenas l
+  cross join lateral (select sum(c.litros) as litros from validas c
+                       where c.bus_id = l.bus_id and c.odometro > l.odo_ini and c.odometro <= l.odometro) s
+  cross join lateral (select sum(c.litros) as litros from cargas c
+                       where c.bus_id = l.bus_id and c.km_descartado
+                         and (c.fecha, c.created_at) >  (l.fecha_ini, l.creada_ini)
+                         and (c.fecha, c.created_at) <= (l.fecha, l.created_at)) d
+ where l.odo_ini is not null and l.odometro > l.odo_ini;
+
+create or replace view cargas_recientes with (security_invoker = true) as
+select id, bus_id, supervisor_id, usuario_email, fecha, litros, odometro, tanque_lleno,
+       foto_ticket, flags, notas, created_at, revisada_por, revisada_at, rn, km_descartado
+  from (select c.*, row_number() over (partition by c.bus_id order by c.fecha desc, c.odometro desc, c.created_at desc) as rn
+          from cargas c) x
+ where rn <= 20;
+
+create or replace function public.cargas_no_mayor_posterior() returns trigger
+language plpgsql set search_path = '' as $$
+declare sig record;
+begin
+  if new.km_descartado then return new; end if;
+  select c.fecha, c.odometro into sig
+    from public.cargas c
+   where c.bus_id = new.bus_id and not c.km_descartado
+     and c.fecha > new.fecha and c.odometro < new.odometro
+   order by c.fecha, c.odometro limit 1;
+  if found then
+    raise exception 'El odómetro de la unidad % (% km) es mayor que el de su carga del % (% km).',
+      new.bus_id, new.odometro, to_char(sig.fecha, 'DD/MM/YYYY'), sig.odometro
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+-- corregir_odometros_cargas se reescribió en la misma migración: idéntica a la
+-- de arriba, con 'and not y.km_descartado' en la validación de orden.

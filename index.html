@@ -3849,9 +3849,11 @@ function lastCarga(busId){ return busCargas(busId)[0]||null; }
 // odómetro con fecha <= fecha; la posterior, la de menor odómetro con fecha
 // posterior. Una captura atrasada cae entre las dos. Solo cargas: checklists,
 // reparaciones y servicios mueven buses.km pero NO son referencia de cargas.
+// Las de km descartado tampoco: su odómetro está mal.
 function cargaVecinas(busId,fecha){
   let prev=null, next=null;
   busCargas(busId).forEach(c=>{
+    if(c.km_descartado) return;
     if(String(c.fecha)<=fecha){ if(!prev||c.odometro>prev.odometro) prev=c; }
     else if(!next||c.odometro<next.odometro) next=c;
   });
@@ -3867,13 +3869,21 @@ function parseOdo(s){ const t=String(s??'').replace(/[^\d]/g,''); return t?parse
 // la siguiente llena; las parciales no abren ni cierran segmento pero SÍ suman
 // sus litros al segmento donde caen (si se descartaran, el km/L saldría
 // inflado). Mismo cálculo que la vista de diseño en supabase_cargas.sql.
+// Cargas con km_descartado: su odómetro no cuenta, pero sus litros se suman al
+// tramo en cuyo rango de FECHA caen (mismo criterio que cargas_rendimiento).
 function rendimientoSegs(cargas){
-  const asc=[...cargas].sort((a,b)=>a.odometro-b.odometro||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  const key=c=>String(c.fecha||'')+'|'+String(c.created_at||'');
+  const desc=cargas.filter(c=>c.km_descartado);
+  const asc=cargas.filter(c=>!c.km_descartado).sort((a,b)=>a.odometro-b.odometro||String(a.created_at||'').localeCompare(String(b.created_at||'')));
   const segs=[]; let prev=null, litros=0;
   asc.forEach(c=>{
     if(prev) litros+=Number(c.litros);
     if(c.tanque_lleno){
-      if(prev && c.odometro>prev.odometro && litros>0) segs.push({carga:c, km:c.odometro-prev.odometro, litros, kml:(c.odometro-prev.odometro)/litros});
+      if(prev && c.odometro>prev.odometro){
+        const k0=key(prev), k1=key(c);
+        const lt=litros+desc.filter(d=>key(d)>k0 && key(d)<=k1).reduce((a,d)=>a+Number(d.litros),0);
+        if(lt>0) segs.push({carga:c, km:c.odometro-prev.odometro, litros:lt, kml:(c.odometro-prev.odometro)/lt});
+      }
       prev=c; litros=0;
     }
   });
@@ -3907,12 +3917,12 @@ function cargaCheck(bus,d){
   if(bus.capacidad_tanque && l>Number(bus.capacidad_tanque)) warn.push({flag:'exceso_litros', msg:`${fmtL(l)} L es más que la capacidad del tanque (${fmtL(bus.capacidad_tanque)} L).`});
   if(d.full){
     const hist=busCargas(bus.id);
-    const maxOdo=hist.reduce((m,c)=>Math.max(m,c.odometro),0);
+    const maxOdo=hist.reduce((m,c)=>c.km_descartado?m:Math.max(m,c.odometro),0);
     // Solo con ≥3 llenas y si esta carga es la más reciente (una captura
     // atrasada partiría un segmento existente y el km/L no significaría nada).
     if(hist.filter(c=>c.tanque_lleno).length>=3 && o>maxOdo){
       const avg=rendPromedio(rendimientoSegs(hist));
-      const nuevo=rendimientoSegs([...hist,{odometro:o,litros:l,tanque_lleno:true,created_at:'~nueva'}]).find(s=>s.carga.created_at==='~nueva');
+      const nuevo=rendimientoSegs([...hist,{fecha:ST.cargaFecha||hoyLocal(),odometro:o,litros:l,tanque_lleno:true,created_at:'~nueva'}]).find(s=>s.carga.created_at==='~nueva');
       if(avg && nuevo && Math.abs(nuevo.kml-avg)/avg>CARGA_REND_TOL)
         warn.push({flag:'rendimiento_anomalo', msg:`Rendimiento de ${nuevo.kml.toFixed(2)} km/L contra un promedio de ${avg.toFixed(2)} km/L.`});
     }
@@ -3995,7 +4005,7 @@ function cargaRowHTML(b){
               :           `<b class="num">${d}</b><span>${d===1?'día':'días'}</span>`;
   const cls = d==null?'none':d===0?'ok':d>=10?'warn':'';
   // Los días ya van grandes a la derecha; en 375 px el texto tiene que caber corto.
-  const l1 = u ? `${fmt(u.odometro)} km · ${fmtL(u.litros)} L${u.tanque_lleno?'':' parcial'}` : (b.km?`${fmt(b.km)} km`:'Sin odómetro');
+  const l1 = u ? `${u.km_descartado?'km descartado':fmt(u.odometro)+' km'} · ${fmtL(u.litros)} L${u.tanque_lleno?'':' parcial'}` : (b.km?`${fmt(b.km)} km`:'Sin odómetro');
   const l2 = u ? `Última carga ${fechaCorta(u.fecha)}` : 'Sin cargas registradas';
   return `<div class="crow${sel?' sel':''}${d===0?' hoy':''}" data-id="${escHtml(b.id)}">
     <button class="csel" aria-label="Marcar unidad ${escHtml(b.name)}" aria-pressed="${sel}" onclick="cargaToggle(this.parentNode.dataset.id)"><span class="cbox">${IC.check}</span></button>
@@ -4078,7 +4088,7 @@ function cargaEntryRow(b,i,isLast){
 const CARGA_FIX_N=7;
 function cargaFixTable(b){
   const fecha=ST.cargaFecha||hoyLocal(), o=parseOdo(cargaDraftOf(b.id).o);
-  const all=busCargas(b.id);
+  const all=busCargas(b.id).filter(c=>!c.km_descartado);  // km descartado: no se corrige aquí
   const choca=c=>String(c.fecha)>fecha && o!=null && c.odometro<o;
   const list=all.slice(0,CARGA_FIX_N);
   all.filter(choca).forEach(c=>{ if(!list.includes(c)) list.push(c); });
@@ -4220,7 +4230,7 @@ function renderCargasCard(bus){
     const fl=(c.flags||[]);
     h+=`<div class="cgi"><span class="d">${fechaCorta(c.fecha)}</span>
       <span class="l num">${fmtL(c.litros)} L${c.tanque_lleno?'':' <span class="faint" style="font-weight:400">parcial</span>'}</span>
-      <span class="r num">${fmt(c.odometro)} km${kml[c.id]?` · <b>${kml[c.id].toFixed(1)}</b> km/L`:''}</span>
+      <span class="r num">${c.km_descartado?`<s class="faint" title="Odómetro descartado: los litros cuentan, el km no">${fmt(c.odometro)} km</s>`:fmt(c.odometro)+' km'}${kml[c.id]?` · <b>${kml[c.id].toFixed(1)}</b> km/L`:''}</span>
       ${fl.length?`<span class="f">${fl.map(f=>`<span class="badge ${c.revisada_at?'b-none':'b-warn'}" title="${c.revisada_at?'Revisada':'Sin revisar'}">${c.revisada_at?'✓ ':''}${CARGA_FLAG_LBL[f]||escHtml(f)}</span>`).join('')}</span>`:''}</div>`;
   });
   if(!avg) h+=`<div class="small faint" style="padding-top:6px">El km/L aparece con dos cargas de tanque lleno.</div>`;
@@ -4423,10 +4433,10 @@ async function descargarHistorialCargas(){
     .sort((x,y)=>String(x.c.fecha).localeCompare(String(y.c.fecha))||cmpUnidad(x.b,y.b)||x.c.odometro-y.c.odometro);
   if(!rows.length){ ST.histMsg='Sin cargas en ese rango.'; render(); return; }
   const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
-  const lines=['Fecha,Unidad,Cliente,Ciudad,Litros,Odómetro,Tanque lleno,Km recorridos (lleno a lleno),Km/L,Advertencias,Revisada,Capturó,Registrada'];
+  const lines=['Fecha,Unidad,Cliente,Ciudad,Litros,Odómetro,Km descartado,Tanque lleno,Km recorridos (lleno a lleno),Km/L,Advertencias,Revisada,Capturó,Registrada'];
   rows.forEach(({c,b})=>{
     const s=seg.get(c.id), fl=c.flags||[];
-    lines.push([c.fecha, q(b.name), q(b.client), q(CITIES[b.city]?.name||b.city), Number(c.litros), c.odometro,
+    lines.push([c.fecha, q(b.name), q(b.client), q(CITIES[b.city]?.name||b.city), Number(c.litros), c.odometro, c.km_descartado?'Sí':'',
       c.tanque_lleno?'Sí':'No (parcial)', s?.km??'', s?.km_l??'',
       q(fl.map(f=>CARGA_FLAG_LBL[f]||f).join(' / ')), fl.length?(c.revisada_at?'Sí':'No'):'',
       q(c.usuario_email||''), fechaHoraLocal(c.created_at)].join(','));
@@ -4454,7 +4464,7 @@ function renderRevision(){
   const ids=new Set(vehiculos().filter(b=>ST.cargaCity==='all'||b.city===ST.cargaCity).map(b=>b.id));
   const list=revisionPendientes().filter(c=>ids.has(c.bus_id)).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   if(!list.length) return `<div class="empty-state">Sin cargas por revisar.</div>`;
-  let h=`<div class="small faint" style="margin:0 2px 10px">Cargas guardadas con advertencia. Márcalas correctas o elimínalas. Eliminar una carga no regresa el odómetro: si la lectura estaba mal, usa Ajustar odómetro.</div>`;
+  let h=`<div class="small faint" style="margin:0 2px 10px">Cargas guardadas con advertencia. Si el odómetro está mal, <b>Descartar km</b>: los litros siguen contando en el consumo, pero esa lectura ya no entra al km/L. <b>Eliminar</b> solo para capturas duplicadas (se pierden los litros). Ninguna de las dos regresa el odómetro de la unidad: si quedó inflado, usa Ajustar odómetro.</div>`;
   list.forEach(c=>{
     const b=ST.buses.find(x=>x.id===c.bus_id);
     const odoFlag=(c.flags||[]).some(f=>f==='km_menor'||f==='km_mayor'||f==='salto_km'||f==='odo_corregido');
@@ -4470,8 +4480,9 @@ function renderRevision(){
       ${c.notas?`<div class="small muted" style="margin-top:6px;white-space:pre-line">${escHtml(c.notas)}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="btn2 sm ate" onclick="doRevisarCarga('${c.id}')">Correcta</button>
+        ${c.km_descartado?'':`<button class="btn2 sm" onclick="doDescartarKm('${c.id}')">Descartar km</button>`}
         ${odoFlag&&b?`<button class="btn2 sm" data-id="${escHtml(b.id)}" onclick="navigate('/unidad/'+encodeURIComponent(this.dataset.id)+'/odometro')">Ajustar odómetro</button>`:''}
-        <button class="btn2 sm ghost" style="color:var(--red-dark)" onclick="doEliminarCarga('${c.id}')">${ST.revDelId===c.id?'¿Eliminar? Toca otra vez':'Eliminar'}</button>
+        <button class="btn2 sm ghost" style="color:var(--red-dark)" onclick="doEliminarCarga('${c.id}')">${ST.revDelId===c.id?'¿Eliminar y perder los litros? Toca otra vez':'Eliminar (duplicada)'}</button>
       </div></div>`;
   });
   return h;
@@ -4486,6 +4497,20 @@ async function doRevisarCarga(id){
   if(error||!data?.length){ showToast('No se pudo marcar como revisada.','error'); return; }
   [ST.cargasRevision,ST.cargas].forEach(arr=>{ const c=arr.find(x=>x.id===id); if(c) Object.assign(c,patch); });
   showToast('Carga revisada');
+}
+// Odómetro mal y sin lectura buena: se conserva la carga (sus litros siguen en
+// el consumo) pero su km deja de contar para el km/L y como referencia. Queda
+// revisada. El km/L se recalcula solo (vista y rendimientoSegs).
+async function doDescartarKm(id){
+  if(ST.saving) return;
+  ST.saving=true;
+  const patch={km_descartado:true, revisada_at:new Date().toISOString(), revisada_por:ST.authEmail};
+  const {data,error}=await sb.from('cargas').update(patch).eq('id',id).select('id');
+  ST.saving=false;
+  if(error||!data?.length){ showToast('No se pudo descartar el km.','error'); return; }
+  [ST.cargasRevision,ST.cargas].forEach(arr=>{ const c=arr.find(x=>x.id===id); if(c) Object.assign(c,patch); });
+  ST.consumo=null;   // el km/L del mes cambió
+  showToast('Km descartado · los litros se conservan');
 }
 // Dos toques en vez de confirm(): el diálogo nativo bloquea en algunas PWA.
 async function doEliminarCarga(id){
