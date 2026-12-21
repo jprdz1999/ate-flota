@@ -13,3 +13,5 @@ manage_users.py
 import_fleet.py
 requirements.txt
 supabase_*.sql
+supabase
+pruebas
