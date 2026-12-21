@@ -1,6 +1,6 @@
 -- ═════════════════════════════════════════════════════════════════════════════
 -- SEGURIDAD — cierra lo que hoy basta con "tener sesión" para usar.
--- NO APLICADO todavía. Va después de supabase_rol_etzatlan.sql (usa rol_mi_rol).
+-- APLICADO a producción 2026-12-21 (migración rol_etzatlan_seguridad). Revertir: supabase_rol_seguridad_revertir.sql
 --
 -- Para la app actual no cambia nada: toda cuenta de ate-flota tiene
 -- app_metadata.role (admin|user) y cities, y es_flota() las deja pasar igual que antes.
