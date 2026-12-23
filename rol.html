@@ -105,6 +105,32 @@ input.campo.pin{letter-spacing:.35em;font-size:24px;text-align:center}
 .parecidos button{display:flex;justify-content:space-between;width:100%;padding:13px 2px;border-bottom:1px solid var(--line);text-align:left;font-weight:600;color:var(--navy)}
 .parecidos button small{font-weight:400;color:var(--muted)}
 .aviso{color:var(--warn);font-size:14px;margin:0 0 10px}
+.tq{padding:16px 2px 18px;border-bottom:1px solid var(--line)}
+.tq-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.tq-u{font-size:44px;font-weight:700;color:var(--navy);line-height:1}
+.tq-u small{display:block;font-size:13px;font-weight:400;color:var(--muted);margin-bottom:4px}
+.tq-u.sin{font-size:24px;color:var(--muted)}
+.tq-eta{text-align:right;font-size:30px;font-weight:650;line-height:1.1}
+.tq-eta small{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+.tq-dir{font-size:16px;margin-top:8px}
+.tq-pos{font-size:15px;margin-top:2px;color:var(--muted)}
+.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}.bad-t{color:var(--bad)}
+.tq-btn{display:block;width:100%;margin-top:14px;background:var(--navy);color:#fff;font-size:23px;font-weight:700;padding:19px;border-radius:14px;letter-spacing:.03em}
+.tq-btn:active{background:#081d3b}
+.lst{margin-top:6px}
+.lst .f{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line);align-items:center}
+.lst .f .un{font-size:20px;font-weight:650;color:var(--navy)}
+.lst .f .un.sin{font-size:14px;color:var(--muted);font-weight:400}
+.lst .f .d{font-size:14px;color:var(--muted);line-height:1.35}
+.lst .f .d b{color:var(--fg);font-weight:600}
+.lst .acc{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+.lst .acc button{font-size:14px;font-weight:600;color:var(--navy);padding:8px 0}
+.lst .acc button.bad{color:var(--bad)}
+.pend{color:var(--warn);font-weight:600}
+.seccion{margin-top:30px}
+.contador{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 16px}
+.contador b{font-size:52px;min-width:90px;text-align:center;color:var(--navy)}
+.contador button{width:62px;height:62px;border-radius:50%;background:var(--soft);font-size:20px;font-weight:700;color:var(--navy)}
 </style>
 </head>
 <body>
@@ -142,6 +168,7 @@ const ST = {
   destinos: {}, paradas: {}, unidades: [], operadores: [], config: { descanso_min: 20 },
   actualizado: null, online: navigator.onLine,
   loginModo: 'pin', loginErr: '', ocupado: false,
+  uid: null, reportes: {}, tiempos: [], cargado: false, fechaCarga: null,
 };
 
 // ─── Utilidades ──────────────────────────────────────────────────────────────
@@ -218,11 +245,13 @@ async function iniciar() {
     else { ST.fase = 'login'; ST.loginErr = 'Sin conexión. Conéctate para entrar la primera vez.'; return render(); }
   }
   if (!perfil.rol) { ST.fase = 'sinacceso'; return render(); }
-  Object.assign(ST, { rol: perfil.rol, parada: perfil.parada, nombre: perfil.nombre || '', fase: 'app' });
+  Object.assign(ST, { uid: perfil.uid, rol: perfil.rol, parada: perfil.parada, nombre: perfil.nombre || '', fase: 'app' });
+  if (!puedeDespachar()) leerCache();
   ST.vista = vistaDeRuta();
   render();
   await cargarTodo();
   suscribir();
+  enviarCola();
 }
 
 function vistaDeRuta() {
@@ -255,27 +284,32 @@ async function entrarCorreo(email, password) {
   if (error) throw new Error('Correo o contraseña incorrectos.');
 }
 async function salir() {
+  const pend = misPendientes().length;
+  if (pend) return toast(`Tienes ${pend} ${pend === 1 ? 'reporte' : 'reportes'} sin enviar. Espera a tener señal antes de salir.`, true);
+  localStorage.removeItem(CACHE_DATOS);
   if (ST.canal) await sb.removeChannel(ST.canal);
   ST.canal = null;
   await sb.auth.signOut().catch(() => {});
   localStorage.removeItem(CACHE_PERFIL);
-  Object.assign(ST, { fase: 'login', rol: null, parada: null, nombre: '', corridas: {}, loginErr: '' });
+  Object.assign(ST, { fase: 'login', uid: null, rol: null, parada: null, nombre: '', corridas: {}, reportes: {}, cargado: false, loginErr: '' });
   history.replaceState({}, '', '/rol');
   cerrarHoja(); render();
 }
 
 // ─── Datos ───────────────────────────────────────────────────────────────────
 async function cargarCatalogos() {
-  const [d, c, p, u] = await Promise.all([
+  const [d, c, p, u, t] = await Promise.all([
     sb.from('rol_destinos').select('*'), sb.from('rol_config').select('*'),
-    sb.from('rol_paradas').select('id,nombre,orden'), sb.rpc('rol_unidades'),
+    sb.from('rol_paradas').select('id,nombre,orden,activa'), sb.rpc('rol_unidades'),
+    sb.from('rol_tiempos').select('sentido,desde,hasta,minutos,confirmado'),
   ]);
+  if (t.data) ST.tiempos = t.data;
   if (d.data) ST.destinos = Object.fromEntries(d.data.map(x => [x.id, x]));
   if (c.data) c.data.forEach(x => ST.config[x.clave] = x.valor);
   if (p.data) ST.paradas = Object.fromEntries(p.data.map(x => [x.id, x]));
   if (u.data) ST.unidades = u.data.sort((a, b) => cmpUnidad(a.nombre, b.nombre));
   if (puedeDespachar()) await cargarOperadores();
-  for (const r of [d, c, p, u]) if (r.error) throw r.error;
+  for (const r of [d, c, p, u, t]) if (r.error) throw r.error;
 }
 async function cargarOperadores() {
   const { data, error } = await sb.from('operadores').select('id,nombre_canonico,activo');
@@ -291,11 +325,38 @@ async function cargarDia(f) {
   if (error) throw error;
   ST.corridas[f] = data;
 }
+// Taquilla: salidas de ayer y hoy con seguimiento, y sus reportes.
+async function cargarTaquilla() {
+  const ayer = fechaMX(-1), hoy = fechaMX(0);
+  const leer = () => sb.from('rol_corridas').select('*').in('fecha', [ayer, hoy]).order('hora');
+  let { data, error } = await leer();
+  if (error) throw error;
+  if (!data.some(c => c.fecha === hoy)) {
+    // Nadie ha abierto el rol de hoy: se crean las salidas del horario maestro.
+    const p = await sb.rpc('rol_preparar_dia', { p_fecha: hoy });
+    if (!p.error && p.data) ({ data, error } = await leer());
+    if (error) throw error;
+  }
+  const desde = new Date(Date.parse(ayer + 'T00:00:00-06:00') - 6 * 3600e3).toISOString();
+  const reps = [];
+  for (let i = 0; ; i += 1000) {
+    const r = await sb.from('rol_reportes').select('*').gte('hora_evento', desde).order('hora_evento').range(i, i + 999);
+    if (r.error) throw r.error;
+    reps.push(...r.data);
+    if (r.data.length < 1000) break;
+  }
+  ST.corridas = { [ayer]: data.filter(c => c.fecha === ayer), [hoy]: data.filter(c => c.fecha === hoy) };
+  ST.reportes = Object.fromEntries(reps.map(r => [r.id, r]));
+  aplicarCola();
+  ST.cargado = true;
+}
 async function cargarTodo() {
   try {
     await cargarCatalogos();
     if (puedeDespachar()) await Promise.all([cargarDia(fechaMX(0)), cargarDia(fechaMX(1))]);
-    ST.actualizado = new Date();
+    else await cargarTaquilla();
+    ST.actualizado = new Date(); ST.fechaCarga = fechaMX(0);
+    guardarCache();
   } catch (e) {
     console.error(e);
     if (navigator.onLine) toast('No se pudieron cargar los datos. ' + mensajeError(e), true);
@@ -319,6 +380,13 @@ function suscribir() {
       ST.actualizado = new Date(); renderSuave();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rol_unidad_estado' }, () => recargarUnidades())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rol_reportes' }, p => {
+      if (p.eventType === 'DELETE' || puedeDespachar()) return;
+      const local = ST.reportes[p.new.id];
+      // Un "deshacer" que aún no se envía manda sobre lo que diga el servidor.
+      if (!(local?.pendiente && local.anulado && !p.new.anulado)) ST.reportes[p.new.id] = p.new;
+      ST.actualizado = new Date(); guardarCache(); renderSuave();
+    })
     .subscribe(estado => {
       // Al reconectar se recarga todo, por si algo cambió mientras no había señal.
       if (estado === 'SUBSCRIBED') { if (!primera) cargarTodo(); primera = false; }
@@ -330,13 +398,131 @@ function mezclarCorrida(c) {
   const i = l.findIndex(x => x.id === c.id);
   if (i >= 0) l[i] = c; else { l.push(c); l.sort((a, b) => a.hora.localeCompare(b.hora)); }
 }
-window.addEventListener('online', () => { ST.online = true; if (ST.fase === 'app') cargarTodo(); else render(); });
+window.addEventListener('online', () => { ST.online = true; if (ST.fase === 'app') { enviarCola(); cargarTodo(); } else render(); });
 window.addEventListener('offline', () => { ST.online = false; render(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && ST.fase === 'app' && (!ST.actualizado || Date.now() - ST.actualizado > 60000)) cargarTodo();
 });
 // Cada minuto se repinta (salidas que ya pasaron), salvo con un menú abierto.
-setInterval(() => { if (ST.fase === 'app' && $('sheetBg').hidden) renderSuave(); }, 60000);
+setInterval(() => {
+  if (ST.fase !== 'app') return;
+  if (ST.fechaCarga && ST.fechaCarga !== fechaMX(0)) return cargarTodo();   // pasó la medianoche
+  if ($('sheetBg').hidden) renderSuave();
+}, 60000);
+setInterval(() => enviarCola(), 15000);
+
+// ─── Sin señal: datos guardados en el teléfono y cola de reportes ───────────
+// Cada reporte se guarda aquí con su hora original y un id propio; al volver la
+// señal se envía. El servidor reconoce el id, así que nunca llega dos veces.
+const CACHE_DATOS = 'ate-rol-datos', COLA = 'ate-rol-cola';
+let cacheT;
+function guardarCache() {
+  if (puedeDespachar() || !ST.cargado) return;
+  clearTimeout(cacheT);
+  cacheT = setTimeout(() => {
+    try {
+      localStorage.setItem(CACHE_DATOS, JSON.stringify({
+        uid: ST.uid, at: ST.actualizado, fecha: ST.fechaCarga, corridas: ST.corridas,
+        reportes: Object.values(ST.reportes).filter(r => !r.pendiente), tiempos: ST.tiempos,
+        paradas: ST.paradas, unidades: ST.unidades, destinos: ST.destinos, config: ST.config,
+      }));
+    } catch (e) { console.warn('cache', e); }
+  }, 1500);
+}
+function leerCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_DATOS) || 'null');
+    if (!c || c.uid !== ST.uid) return;
+    Object.assign(ST, { corridas: c.corridas, tiempos: c.tiempos, paradas: c.paradas, unidades: c.unidades,
+      destinos: c.destinos, config: c.config || ST.config, actualizado: c.at ? new Date(c.at) : null, fechaCarga: c.fecha });
+    ST.reportes = Object.fromEntries(c.reportes.map(r => [r.id, r]));
+    aplicarCola();
+    ST.cargado = true;
+  } catch (e) { console.warn('cache', e); }
+}
+const leerCola = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch { return []; } };
+const escribirCola = c => localStorage.setItem(COLA, JSON.stringify(c));
+const misPendientes = () => leerCola().filter(o => o.uid === ST.uid);
+function encolar(o) { const c = leerCola(); c.push({ ...o, uid: ST.uid, k: crypto.randomUUID() }); escribirCola(c); }
+// Lo que está en la cola se refleja en pantalla, aunque se haya cerrado la app.
+function aplicarCola() {
+  for (const o of misPendientes()) {
+    const r = ST.reportes[o.id];
+    if (o.op === 'reportar' && !r) ST.reportes[o.id] = { id: o.id, corrida_id: o.corrida, parada_id: ST.parada, hora_evento: o.hora,
+      usuario_id: ST.uid, usuario_nombre: ST.nombre, origen: 'taquilla', boletos: o.boletos ?? null, anulado: false, pendiente: true };
+    else if (o.op === 'deshacer' && r) Object.assign(r, { anulado: true, pendiente: true });
+    else if (o.op === 'boletos' && r) Object.assign(r, { boletos: o.n, pendiente: true });
+  }
+}
+const esTransitorio = e => !e.code || /^PGRST3/.test(e.code) || /fetch|network|load failed|timeout/i.test(e.message || '');
+let enviando = false;
+async function enviarCola() {
+  if (enviando || ST.fase !== 'app' || !navigator.onLine || !misPendientes().length) return;
+  enviando = true;
+  try {
+    await sb.auth.getSession();   // renueva la sesión si caducó mientras no había señal
+    for (;;) {
+      const o = misPendientes()[0];
+      if (!o) break;
+      const res = o.op === 'reportar' ? await sb.rpc('rol_reportar', { p_id: o.id, p_corrida: o.corrida, p_hora: o.hora, p_boletos: o.boletos ?? null })
+        : o.op === 'deshacer' ? await sb.rpc('rol_deshacer', { p_id: o.id })
+        : await sb.rpc('rol_boletos', { p_id: o.id, p_boletos: o.n });
+      if (res.error && esTransitorio(res.error)) break;    // se reintenta después
+      let c = leerCola().filter(x => x.k !== o.k);
+      if (res.error) {
+        // El servidor no lo aceptó (ej. la salida se canceló): se quita y se avisa.
+        const r = ST.reportes[o.id];
+        if (o.op === 'reportar') { c = c.filter(x => x.id !== o.id); delete ST.reportes[o.id]; }
+        else if (o.op === 'deshacer' && r) Object.assign(r, { anulado: false, pendiente: false });
+        const u = r && buscarCorrida(r.corrida_id);
+        toast(`No se registró${u?.bus_id ? ' la ' + nombreUnidad(u.bus_id) : ''}: ${mensajeError(res.error)}`, true);
+      } else {
+        const quedan = c.some(x => x.id === o.id);
+        ST.reportes[o.id] = quedan ? { ...res.data, ...pick(ST.reportes[o.id], ['anulado', 'boletos']), pendiente: true } : res.data;
+      }
+      escribirCola(c);
+      ST.actualizado = new Date();
+      renderSuave();
+    }
+  } catch (e) { console.warn('cola', e); }
+  finally { enviando = false; guardarCache(); renderSuave(); }
+}
+const pick = (o, ks) => Object.fromEntries(ks.filter(k => o && k in o).map(k => [k, o[k]]));
+
+function marcarPaso(c) {
+  const r = { id: crypto.randomUUID(), corrida_id: c.id, parada_id: ST.parada, hora_evento: new Date().toISOString(),
+    usuario_id: ST.uid, usuario_nombre: ST.nombre, origen: 'taquilla', boletos: null, anulado: false, pendiente: true };
+  ST.reportes[r.id] = r;
+  encolar({ op: 'reportar', id: r.id, corrida: c.id, hora: r.hora_evento });
+  renderSuave();
+  toast(`${c.bus_id ? nombreUnidad(c.bus_id) : 'Salida ' + hm(c.hora)}: ya pasó, ${horaMX(new Date())}` + (navigator.onLine ? '' : ' · se envía al volver la señal'));
+  enviarCola();
+}
+function deshacerReporte(id) {
+  const r = ST.reportes[id]; if (!r) return;
+  const c = leerCola();
+  if (c.some(o => o.op === 'reportar' && o.id === id)) {
+    escribirCola(c.filter(o => o.id !== id));   // nunca salió del teléfono: se descarta
+    delete ST.reportes[id];
+  } else {
+    Object.assign(r, { anulado: true, pendiente: true });
+    encolar({ op: 'deshacer', id });
+  }
+  renderSuave();
+  toast('Reporte deshecho');
+  enviarCola();
+}
+function ponerBoletos(id, n) {
+  const r = ST.reportes[id]; if (!r) return;
+  const c = leerCola();
+  const rep = c.find(o => o.op === 'reportar' && o.id === id);
+  if (rep) { rep.boletos = n; escribirCola(c); }
+  else { escribirCola(c.filter(o => !(o.op === 'boletos' && o.id === id))); encolar({ op: 'boletos', id, n }); }
+  Object.assign(r, { boletos: n, pendiente: true });
+  renderSuave();
+  toast(n == null ? 'Boletos quitados' : `${n} boletos guardados`);
+  enviarCola();
+}
 
 // Guarda un cambio de una salida; si falla, la regresa como estaba.
 async function guardarCorrida(c, cambios, okMsg) {
@@ -377,7 +563,9 @@ function renderTop() {
   if (ST.fase === 'app') {
     const f = fechaMX(ST.vista === 'rol' ? ST.dia : 0);
     const act = ST.actualizado ? horaMX(ST.actualizado) : '—';
-    sub = `${esc(nombreDia(f))} · horario ${tipoDia(f)} · ` + (ST.online ? `actualizado ${act}` : `<span class="off">Sin internet</span> · última actualización ${act}`);
+    const pend = misPendientes().length;
+    sub = `${esc(nombreDia(f))} · horario ${tipoDia(f)} · ` + (ST.online ? `actualizado ${act}` : `<span class="off">Sin internet</span> · última actualización ${act}`)
+      + (pend ? ` · <span class="off">${pend} pendiente${pend === 1 ? '' : 's'} de enviar</span>` : '');
   }
   const quien = ST.fase === 'app'
     ? `<div class="who">${esc(ST.nombre)}${ST.parada ? '<br>' + esc(ST.paradas[ST.parada]?.nombre || '') : ''}<button data-a="salir">Salir</button></div>` : '';
@@ -418,11 +606,144 @@ function vistaLogin() {
   </form>`;
 }
 
+// ─── Taquilla: cálculo de posición y hora estimada ──────────────────────────
+// Recorrido de un sentido: paradas en orden y minutos acumulados desde el origen
+// (tabla de tiempos editable por el admin; son estimados).
+function rutaDe(sentido) {
+  const ps = Object.values(ST.paradas).filter(p => p.activa !== false).sort((a, b) => a.orden - b.orden);
+  if (sentido === 'etz_gdl') ps.reverse();
+  const cum = [0];
+  for (let i = 1; i < ps.length; i++) {
+    const t = ST.tiempos.find(x => x.sentido === sentido && x.desde === ps[i - 1].id);
+    cum.push(cum[i - 1] + (t ? t.minutos : 0));
+  }
+  return { ps, cum, idx: Object.fromEntries(ps.map((p, i) => [p.id, i])) };
+}
+// México no cambia de horario desde 2022: la hora local es UTC-6 todo el año.
+const salidaMs = c => Date.parse(`${c.fecha}T${hm(c.hora)}:00-06:00`);
+// Dónde va una salida respecto a la parada miIdx. Manda el reporte más avanzado;
+// las paradas saltadas cuentan como pasadas; dos reportes en una parada valen
+// como uno (el más temprano). Sin reportes, la hora sale de la salida programada.
+function estadoCorrida(c, ruta, miIdx, reps) {
+  const porParada = {};
+  for (const r of reps) {
+    const i = ruta.idx[r.parada_id]; if (i == null) continue;
+    const t = Date.parse(r.hora_evento);
+    if (!porParada[i] || t < porParada[i].t) porParada[i] = { i, t, r };
+  }
+  let ult = null;
+  for (const k in porParada) if (!ult || porParada[k].i > ult.i) ult = porParada[k];
+  const prog = i => salidaMs(c) + ruta.cum[i] * 60000;
+  const retraso = ult ? Math.round((ult.t - prog(ult.i)) / 60000) : null;
+  if (ult && ult.i >= miIdx) return { pasada: true, ult, aqui: porParada[miIdx] || null, retraso };
+  const eta = ult ? ult.t + (ruta.cum[miIdx] - ruta.cum[ult.i]) * 60000 : prog(miIdx);
+  return { pasada: false, ult, eta, retraso };
+}
+function calcTaquilla(ahora = Date.now()) {
+  const rutas = { gdl_etz: rutaDe('gdl_etz'), etz_gdl: rutaDe('etz_gdl') };
+  const porCorrida = {};
+  for (const r of Object.values(ST.reportes)) if (!r.anulado) (porCorrida[r.corrida_id] ||= []).push(r);
+  const todas = [];
+  for (const f in ST.corridas) for (const c of ST.corridas[f]) {
+    if (!c.sentido || c.estado === 'cancelada') continue;
+    const ruta = rutas[c.sentido], miIdx = ruta.idx[ST.parada];
+    if (miIdx == null) continue;
+    const reps = porCorrida[c.id] || [];
+    const e = estadoCorrida(c, ruta, miIdx, reps);
+    Object.assign(e, { c, ruta, miIdx, mio: reps.find(r => r.parada_id === ST.parada && r.usuario_id === ST.uid) || null });
+    todas.push(e);
+  }
+  const M = 60000;
+  const vienen = todas.filter(e => !e.pasada).sort((a, b) => a.eta - b.eta);
+  return {
+    proximas: vienen.filter(e => e.eta <= ahora + 90 * M && e.eta >= ahora - 45 * M),
+    sinConfirmar: vienen.filter(e => e.eta < ahora - 45 * M && e.eta >= ahora - 180 * M),
+    masTarde: vienen.filter(e => e.eta > ahora + 90 * M && e.eta <= ahora + 8 * 60 * M),
+    pasaron: todas.filter(e => e.pasada && (e.aqui?.t ?? e.ult.t) >= ahora - 180 * M)
+      .sort((a, b) => (b.aqui?.t ?? b.ult.t) - (a.aqui?.t ?? a.ult.t)),
+  };
+}
+const enMin = (ms, ahora = Date.now()) => {
+  const m = Math.round((ms - ahora) / 60000);
+  return m === 0 ? 'ahora' : m > 0 ? `en ${m} min` : `hace ${-m} min`;
+};
+const colorRetraso = m => m == null ? '' : m >= 15 ? 'bad-t' : m >= 5 ? 'warn-t' : 'ok-t';
+const textoRetraso = m => m == null ? '' : m >= 3 ? ` · ${m} min tarde` : m <= -3 ? ` · ${-m} min antes` : ' · a tiempo';
+const unidadDe = c => c.bus_id ? esc(nombreUnidad(c.bus_id)) : '';
+const nombreParada = id => esc(ST.paradas[id]?.nombre || id);
+
 function vistaTaquilla() {
-  const p = ST.paradas[ST.parada]?.nombre || '';
-  return `<h2>Taquilla${p ? ' · ' + esc(p) : ''}</h2>
-    <p class="lead">Aquí vas a confirmar con un botón las unidades que pasan por tu parada.</p>
-    <div class="empty">Esta pantalla todavía está en preparación.<br>Mientras, en Unidades puedes marcar si una unidad está en taller.</div>`;
+  const p = nombreParada(ST.parada);
+  let h = `<h2>Taquilla · ${p}</h2><p class="lead">Unidades que vienen hacia ${p}. Cuando pase una, toca YA PASÓ. Las horas son estimadas.</p>`;
+  if (!ST.parada) return h + `<div class="empty">Tu cuenta no tiene parada asignada. Pide a tu administrador que te la asigne.</div>`;
+  if (!ST.cargado) return h + `<div class="empty">${ST.online ? 'Cargando…' : 'Sin internet. Conéctate una vez para cargar las salidas.'}</div>`;
+  const ahora = Date.now(), t = calcTaquilla(ahora);
+  const posicion = e => {
+    if (!e.ult) return { cls: e.eta < ahora - 5 * 60000 ? 'warn-t' : '', txt: `Sin reportes · hora estimada por la salida de ${hm(e.c.hora)}` };
+    const pend = e.ult.r.pendiente ? ' · pendiente de enviar' : '';
+    return { cls: colorRetraso(e.retraso), txt: `${e.ult.i === 0 ? 'Salió de' : 'Pasó por'} ${nombreParada(e.ult.r.parada_id)} a las ${horaMX(new Date(e.ult.t))}${textoRetraso(e.retraso)}${pend}` };
+  };
+  const tarjeta = e => {
+    const pos = posicion(e), u = unidadDe(e.c);
+    return `<div class="tq">
+      <div class="tq-top">
+        <div class="tq-u${u ? '' : ' sin'}"><small>${u ? 'Unidad' : ''}</small>${u || 'Sin unidad asignada'}</div>
+        <div class="tq-eta">${horaMX(new Date(e.eta))}<small>${e.eta < ahora ? 'debió pasar · ' : 'llega aprox. · '}${enMin(e.eta, ahora)}</small></div>
+      </div>
+      <div class="tq-dir">Va a ${esc(nombreDestino(e.c.destino_id))} · salida ${hm(e.c.hora)} de ${BASE_NOMBRE[e.c.base_id] || ''}</div>
+      <div class="tq-pos ${pos.cls}">${pos.txt}</div>
+      <button class="tq-btn" data-a="paso" data-id="${e.c.id}">YA PASÓ</button>
+    </div>`;
+  };
+  h += t.proximas.length ? t.proximas.map(tarjeta).join('')
+    : `<div class="empty">No viene ninguna unidad en la próxima hora y media.</div>`;
+
+  if (t.sinConfirmar.length) {
+    h += `<div class="seccion base"><h3>Ya debieron pasar y nadie las marcó</h3><div class="lst">` + t.sinConfirmar.map(e => {
+      const u = unidadDe(e.c);
+      return `<div class="f"><span class="un${u ? '' : ' sin'}">${u || 'Sin unidad'}</span>
+        <span class="d"><b>${horaMX(new Date(e.eta))}</b> estimado · salida ${hm(e.c.hora)} a ${esc(nombreDestino(e.c.destino_id))}<br>${posicion(e).txt}</span>
+        <span class="acc"><button data-a="paso" data-id="${e.c.id}">Ya pasó</button></span></div>`;
+    }).join('') + `</div></div>`;
+  }
+
+  h += `<div class="seccion base"><h3>Ya pasaron <small>últimas 3 horas</small></h3><div class="lst">`;
+  h += t.pasaron.length ? t.pasaron.slice(0, 15).map(e => {
+    const u = unidadDe(e.c), m = e.mio;
+    const cuando = e.aqui ? `Pasó a las <b>${horaMX(new Date(e.aqui.t))}</b> · marcó ${esc(e.aqui.r.usuario_nombre || '')}`
+      : `Aquí nadie la marcó; ${e.ult.i === e.ruta.ps.length - 1 ? 'llegó a' : 'pasó por'} ${nombreParada(e.ult.r.parada_id)} a las <b>${horaMX(new Date(e.ult.t))}</b>`;
+    const pend = m?.pendiente ? ' · <span class="pend">pendiente de enviar</span>' : '';
+    const bol = m && m.boletos != null ? ` · ${m.boletos} boletos` : '';
+    return `<div class="f"><span class="un${u ? '' : ' sin'}">${u || 'Sin unidad'}</span>
+      <span class="d">${cuando}${bol}${pend}<br>Va a ${esc(nombreDestino(e.c.destino_id))} · salida ${hm(e.c.hora)}</span>
+      <span class="acc">${m ? `<button data-a="boletos" data-r="${m.id}">Boletos</button><button class="bad" data-a="deshacer" data-r="${m.id}">Me equivoqué, deshacer</button>` : ''}</span></div>`;
+  }).join('') : `<div class="empty" style="padding:14px 0;text-align:left">Todavía ninguna.</div>`;
+  h += `</div></div>`;
+
+  if (t.masTarde.length) {
+    h += `<div class="seccion base"><h3>Más tarde</h3><div class="lst">` + t.masTarde.slice(0, 10).map(e => {
+      const u = unidadDe(e.c);
+      return `<div class="f"><span class="un${u ? '' : ' sin'}">${u || 'Sin unidad'}</span>
+        <span class="d"><b>${horaMX(new Date(e.eta))}</b> aprox. · va a ${esc(nombreDestino(e.c.destino_id))}, salida ${hm(e.c.hora)}</span><span></span></div>`;
+    }).join('') + `</div></div>`;
+  }
+  const provisional = ST.tiempos.some(x => !x.confirmado);
+  h += `<p class="note">${provisional ? 'Los tiempos entre paradas todavía son provisionales. ' : ''}La hora se recalcula con cada reporte de cualquier parada.</p>`;
+  return h;
+}
+
+function hojaBoletos(id) {
+  const r = ST.reportes[id]; if (!r) return;
+  let n = r.boletos ?? 0;
+  const pinta = () => { $('bolN').textContent = n; };
+  abrirHoja(`<h4>Boletos vendidos</h4><p>Opcional. Puedes dejarlo vacío.</p>
+    <div class="contador"><button data-d="-5">−5</button><button data-d="-1">−1</button><b id="bolN">${n}</b><button data-d="1">+1</button><button data-d="5">+5</button></div>
+    <button class="btn wide" data-a="ok">Guardar</button>
+    ${r.boletos != null ? '<div class="acts2" style="margin-top:8px"><button class="bad" data-a="quitar">Quitar boletos <span>›</span></button></div>' : ''}`, b => {
+    if (b.dataset.d) { n = Math.max(0, Math.min(200, n + +b.dataset.d)); return pinta(); }
+    if (b.dataset.a === 'ok') { cerrarHoja(); ponerBoletos(id, n); }
+    if (b.dataset.a === 'quitar') { cerrarHoja(); ponerBoletos(id, null); }
+  });
 }
 
 function vistaRol() {
@@ -668,8 +989,11 @@ document.addEventListener('click', e => {
   if (a === 'ir') return ir(b.dataset.v);
   if (a === 'copiar') return hojaCopiar();
   if (a === 'estado') return hojaEstado(b.dataset.bus);
+  if (a === 'deshacer') return deshacerReporte(b.dataset.r);
+  if (a === 'boletos') return hojaBoletos(b.dataset.r);
   const c = b.dataset.id && buscarCorrida(b.dataset.id);
   if (!c) return;
+  if (a === 'paso') return marcarPaso(c);
   if (a === 'corrida') return hojaCorrida(c);
   if (c.estado === 'cancelada') return hojaCorrida(c);
   if (a === 'unidad') return hojaUnidad(c);

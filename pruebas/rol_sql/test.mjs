@@ -10,7 +10,7 @@ const db = new PGlite({ extensions: { pgcrypto } });
 const file = f => readFileSync(f, 'utf8');
 
 await db.exec(file(new URL('./stub.sql', import.meta.url)));
-for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql', 'supabase_rol_fase3.sql']) {
+for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql', 'supabase_rol_fase3.sql', 'supabase_rol_fase4.sql']) {
   try { await db.exec(file(join(repo, f))); console.log('aplicado', f); }
   catch (e) { console.error('FALLÓ', f, e.message); process.exit(1); }
 }
@@ -175,7 +175,8 @@ const tipoHoy = (await as('desp', `select rol_tipo_dia(rol_hoy()) t, (select cou
 let p1 = await as('desp', `select rol_preparar_dia(rol_hoy()) n`);
 check(`preparar hoy crea las ${tipoHoy.n} salidas del horario ${tipoHoy.t}`, p1[0]?.n === tipoHoy.n, p1);
 check('preparar otra vez no duplica', (await as('gdlUser', `select rol_preparar_dia(rol_hoy()) n`))[0]?.n === 0);
-check('boletero no prepara', isErr(await as('bolTala', `select rol_preparar_dia(rol_hoy())`)));
+check('boletero puede preparar hoy (sin duplicar)', (await as('bolTala', `select rol_preparar_dia(rol_hoy()) n`))[0]?.n === 0);
+check('boletero no prepara mañana', isErr(await as('bolTala', `select rol_preparar_dia(rol_hoy() + 1)`)));
 check('cuenta sin rol no prepara', isErr(await as('random', `select rol_preparar_dia(rol_hoy())`)));
 check('no se prepara un mes adelante', isErr(await as('desp', `select rol_preparar_dia(rol_hoy() + 30)`)));
 const B = (await as('desp', `select min(d)::int k from generate_series(0,5) d where rol_tipo_dia(rol_hoy()+d) = rol_tipo_dia(rol_hoy()+d+1)`))[0].k;
