@@ -1,5 +1,5 @@
 -- ═════════════════════════════════════════════════════════════════════════════
--- ROL ETZATLÁN — Fase 4 (Taquilla). NO APLICADO todavía.
+-- ROL ETZATLÁN — Fase 4 (Taquilla). APLICADO a producción 2026-12-23 (rol_etzatlan_fase4).
 --   * rol_preparar_dia(fecha): además de admin y despachador, cualquier cuenta
 --     del rol (boletero) puede crear las salidas de HOY desde el horario maestro,
 --     por si nadie ha abierto el rol del día. Solo hoy, nunca duplica, y no
