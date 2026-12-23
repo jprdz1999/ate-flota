@@ -901,7 +901,7 @@ function vistaTablero() {
   h += `<div class="base"><h3>Pendientes <small>${t.alertas.length || 'ninguno'}</small></h3>`;
   h += t.alertas.length ? t.alertas.map(a => {
     if (a.tipo === 'hueco') {
-      const motivo = a.faltan.map(x => `${hm(x.c.hora)} ${x.c.estado === 'cancelada' ? 'cancelada' : 'sin unidad'}`).join(', ');
+      const motivo = a.faltan.slice(0, 4).map(x => `${hm(x.c.hora)} ${x.c.estado === 'cancelada' ? 'cancelada' : 'sin unidad'}`).join(', ') + (a.faltan.length > 4 ? ` y ${a.faltan.length - 4} más` : '');
       const entre = a.a && a.z ? `Entre la ${hm(a.a.c.hora)} y la ${hm(a.z.c.hora)}` : a.z ? `Antes de la ${hm(a.z.c.hora)}` : a.a ? `Después de la ${hm(a.a.c.hora)}` : 'Sin salidas cubiertas';
       const busca = a.faltan.find(x => x.c.estado !== 'cancelada');
       return `<div class="al"><span class="t">Hueco de ${a.min} min en ${nomBase(a.base)}<span class="s">${entre} · ${motivo}</span></span>
