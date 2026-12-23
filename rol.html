@@ -840,7 +840,7 @@ function calcTablero(ahora = Date.now()) {
       if (!c.bus_id) alertas.push({ tipo: 'sinunidad', p, orden: p.sal });
       else if (estadoUnidad(c.bus_id) === 'taller') alertas.push({ tipo: 'taller', p, orden: p.sal });
     }
-    if (p.seguimiento && !p.salio && p.sal < ahora - 10 * MIN && p.sal >= ahora - 60 * MIN) alertas.push({ tipo: 'nosalio', p, orden: p.sal });
+    if (p.seguimiento && c.bus_id && !p.salio && p.sal < ahora - 10 * MIN && p.sal >= ahora - 60 * MIN) alertas.push({ tipo: 'nosalio', p, orden: p.sal });
     if (p.salio && !p.llego && p.retraso >= 15 && p.llegada > ahora - 60 * MIN) alertas.push({ tipo: 'retraso', p, orden: p.ult.t });
   }
   // Huecos: salidas canceladas o sin unidad entre dos que sí salen.
@@ -909,7 +909,7 @@ function vistaTablero() {
     }
     const c = a.p.c, base = nomBase(c.base_id), u = c.bus_id ? esc(nombreUnidad(c.bus_id)) : '';
     const linea = {
-      sinunidad: [`${hm(c.hora)} de ${base} sin unidad`, `Va a ${esc(nombreDestino(c.destino_id))} · sale ${enMin(a.p.sal, ahora)}`, `<button data-a="sug" data-id="${c.id}">Buscar unidad</button>`],
+      sinunidad: [`${hm(c.hora)} de ${base} sin unidad`, `Va a ${esc(nombreDestino(c.destino_id))} · ${a.p.sal < ahora ? 'debió salir' : 'sale'} ${enMin(a.p.sal, ahora)}`, `<button data-a="sug" data-id="${c.id}">Buscar unidad</button>`],
       taller: [`La ${u} está en taller y tiene la salida ${hm(c.hora)}`, `${base} → ${esc(nombreDestino(c.destino_id))}`, `<button data-a="sug" data-id="${c.id}">Cambiar unidad</button>`],
       nosalio: [`${u ? 'La ' + u : 'La salida'} de las ${hm(c.hora)} de ${base}: sin reporte de salida`, `Debió salir ${enMin(a.p.sal, ahora)}`, `<button data-a="salio" data-id="${c.id}">Salió</button><button data-a="tb" data-id="${c.id}">Más</button>`],
       retraso: [`${u ? 'La ' + u : 'La salida ' + hm(c.hora)} va ${a.p.retraso} min tarde`, posTexto(a.p).replace(/<[^>]+>/g, ''), `<button data-a="tb" data-id="${c.id}">Ver</button>`],
