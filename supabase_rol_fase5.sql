@@ -1,5 +1,5 @@
 -- ═════════════════════════════════════════════════════════════════════════════
--- ROL ETZATLÁN — Fase 5 (Tablero e incidencias). NO APLICADO todavía.
+-- ROL ETZATLÁN — Fase 5 (Tablero e incidencias). APLICADO a producción 2026-12-23 (rol_etzatlan_fase5).
 --   * Al editar una incidencia, quién la registró y cuándo no se puede cambiar,
 --     y quién la resolvió lo pone el servidor (no el teléfono).
 -- No toca nada fuera del módulo.
