@@ -1,5 +1,5 @@
 -- ═════════════════════════════════════════════════════════════════════════════
--- ROL ETZATLÁN — Fase 3 (Rol del día). NO APLICADO todavía.
+-- ROL ETZATLÁN — Fase 3 (Rol del día). APLICADO a producción 2026-12-23 (rol_etzatlan_fase3).
 -- Si el día origen tiene dos salidas iguales (base, hora, destino), manda la del
 -- horario maestro sobre una agregada a mano.
 --   * rol_preparar_dia(fecha): crea las salidas del día desde el horario maestro
