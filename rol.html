@@ -829,8 +829,8 @@ function calcTablero(ahora = Date.now()) {
   const ctx = contexto();
   const pos = corridasTablero().map(c => posTablero(c, ctx));
   const enRuta = pos.filter(p => p.seguimiento && !p.llego &&
-    (p.salio ? p.llegada > ahora - 60 * MIN : p.sal <= ahora - 60 * MIN && p.llegada > ahora)).sort((a, b) => a.llegada - b.llegada);
-  const porSalir = pos.filter(p => !p.salio && p.sal >= ahora - 60 * MIN && p.sal <= ahora + 120 * MIN).sort((a, b) => a.sal - b.sal);
+    (p.salio ? p.llegada > ahora - 60 * MIN : p.c.bus_id && p.sal <= ahora - 60 * MIN && p.llegada > ahora)).sort((a, b) => a.llegada - b.llegada);
+  const porSalir = pos.filter(p => !p.salio && p.sal > ahora - (p.seguimiento ? 60 : 15) * MIN && p.sal <= ahora + 120 * MIN).sort((a, b) => a.sal - b.sal);
   const llegan = pos.filter(p => p.c.bus_id && (p.salio || p.sal <= ahora) && p.llegada >= ahora - 20 * MIN && p.llegada <= ahora + 120 * MIN)
     .sort((a, b) => a.llegada - b.llegada);
   const alertas = [];
