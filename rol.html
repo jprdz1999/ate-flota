@@ -132,6 +132,32 @@ input.campo.pin{letter-spacing:.35em;font-size:24px;text-align:center}
 .contador{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 16px}
 .contador b{font-size:52px;min-width:90px;text-align:center;color:var(--navy)}
 .contador button{width:62px;height:62px;border-radius:50%;background:var(--soft);font-size:20px;font-weight:700;color:var(--navy)}
+.tbw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
+.tb{display:grid;grid-template-columns:58px 50px minmax(0,1fr) 64px;gap:10px;width:100%;text-align:left;padding:11px 2px;align-items:baseline}
+.tbw .tb{grid-template-columns:58px 50px minmax(0,1fr)}
+.lista>.tb{border-bottom:1px solid var(--line)}
+.tb .un{font-size:18px;font-weight:650;color:var(--navy)}
+.tb .un.sin{font-size:13px;font-weight:400;color:var(--muted)}
+.tb .h{font-weight:600}
+.tb .d{font-size:14px;color:var(--muted);line-height:1.35;min-width:0;overflow-wrap:anywhere}
+.tb .d b{color:var(--fg);font-weight:600}
+.tb .ll{text-align:right;font-weight:600}
+.tb .ll small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.salio{background:var(--navy);color:#fff;border-radius:999px;padding:9px 16px;font-weight:600;font-size:14px}
+.al{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line)}
+.al .t{font-weight:600}
+.al .s{display:block;font-size:13px;color:var(--muted);font-weight:400}
+.al .acc{display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end}
+.al .acc button{font-weight:600;color:var(--navy);font-size:14px;padding:8px 0}
+.reps .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:15px}
+.reps .r.anul{color:var(--muted);text-decoration:line-through}
+.reps .r button{color:var(--bad);font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:var(--soft);border-radius:999px;padding:12px 18px;font-weight:600;color:var(--navy);font-size:17px}
+.cand{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line)}
+.cand .un{font-size:20px;font-weight:650;color:var(--navy)}
+.cand .s{display:block;font-size:13px;color:var(--muted)}
+.cand button{background:var(--navy);color:#fff;border-radius:999px;padding:9px 16px;font-weight:600;font-size:14px}
 </style>
 </head>
 <body>
@@ -169,7 +195,7 @@ const ST = {
   destinos: {}, paradas: {}, unidades: [], operadores: [], config: { descanso_min: 20 },
   actualizado: null, online: navigator.onLine,
   loginModo: 'pin', loginErr: '', ocupado: false,
-  uid: null, reportes: {}, tiempos: [], cargado: false, fechaCarga: null,
+  uid: null, reportes: {}, tiempos: [], cargado: false, fechaCarga: null, incidencias: {},
 };
 
 // ─── Utilidades ──────────────────────────────────────────────────────────────
@@ -257,13 +283,13 @@ async function iniciar() {
 
 function vistaDeRuta() {
   const p = location.pathname.replace(/\/+$/, '');
-  const pedida = p.endsWith('/unidades') ? 'unidades' : p.endsWith('/dia') ? 'rol' : null;
-  const permitidas = puedeDespachar() ? ['rol', 'unidades'] : ['taquilla', 'unidades'];
+  const pedida = p.endsWith('/unidades') ? 'unidades' : p.endsWith('/dia') ? 'rol' : p.endsWith('/tablero') ? 'tablero' : null;
+  const permitidas = puedeDespachar() ? ['tablero', 'rol', 'unidades'] : ['taquilla', 'unidades'];
   return permitidas.includes(pedida) ? pedida : permitidas[0];
 }
 function ir(vista) {
   ST.vista = vista;
-  const ruta = vista === 'unidades' ? '/rol/unidades' : vista === 'rol' ? '/rol/dia' : '/rol';
+  const ruta = vista === 'unidades' ? '/rol/unidades' : vista === 'rol' ? '/rol/dia' : vista === 'tablero' ? '/rol/tablero' : '/rol';
   if (location.pathname !== ruta) history.pushState({}, '', ruta);
   render();
   window.scrollTo(0, 0);
@@ -304,7 +330,7 @@ async function salir() {
 async function cargarCatalogos() {
   const [d, c, p, u, t] = await Promise.all([
     sb.from('rol_destinos').select('*'), sb.from('rol_config').select('*'),
-    sb.from('rol_paradas').select('id,nombre,orden,activa'), sb.rpc('rol_unidades'),
+    sb.from('rol_paradas').select('id,nombre,orden,activa,base_id'), sb.rpc('rol_unidades'),
     sb.from('rol_tiempos').select('sentido,desde,hasta,minutos,confirmado'),
   ]);
   if (t.data) ST.tiempos = t.data;
@@ -341,7 +367,13 @@ async function cargarTaquilla() {
     if (!p.error && p.data) ({ data, error } = await leer());
     if (error) throw error;
   }
-  const desde = new Date(Date.parse(ayer + 'T00:00:00-06:00') - 6 * 3600e3).toISOString();
+  ST.corridas = { [ayer]: data.filter(c => c.fecha === ayer), [hoy]: data.filter(c => c.fecha === hoy) };
+  await cargarReportes();
+  ST.cargado = true;
+}
+// Reportes de ayer y hoy (los que permite ver la cuenta).
+async function cargarReportes() {
+  const desde = new Date(Date.parse(fechaMX(-1) + 'T00:00:00-06:00') - 6 * 3600e3).toISOString();
   const reps = [];
   for (let i = 0; ; i += 1000) {
     const r = await sb.from('rol_reportes').select('*').gte('hora_evento', desde).order('hora_evento').range(i, i + 999);
@@ -349,15 +381,24 @@ async function cargarTaquilla() {
     reps.push(...r.data);
     if (r.data.length < 1000) break;
   }
-  ST.corridas = { [ayer]: data.filter(c => c.fecha === ayer), [hoy]: data.filter(c => c.fecha === hoy) };
   ST.reportes = Object.fromEntries(reps.map(r => [r.id, r]));
   aplicarCola();
-  ST.cargado = true;
+}
+// Despacho: salidas de ayer (sin crear nada) e incidencias.
+async function cargarAyer() {
+  const { data, error } = await sb.from('rol_corridas').select('*').eq('fecha', fechaMX(-1)).order('hora');
+  if (error) throw error;
+  ST.corridas[fechaMX(-1)] = data;
+}
+async function cargarIncidencias() {
+  const { data, error } = await sb.from('rol_incidencias').select('*').in('fecha', [fechaMX(-1), fechaMX(0)]).order('creado_at');
+  if (error) throw error;
+  ST.incidencias = Object.fromEntries(data.map(x => [x.id, x]));
 }
 async function cargarTodo() {
   try {
     await cargarCatalogos();
-    if (puedeDespachar()) await Promise.all([cargarDia(fechaMX(0)), cargarDia(fechaMX(1))]);
+    if (puedeDespachar()) await Promise.all([cargarDia(fechaMX(0)), cargarDia(fechaMX(1)), cargarAyer(), cargarReportes(), cargarIncidencias()]);
     else await cargarTaquilla();
     ST.actualizado = new Date(); ST.fechaCarga = fechaMX(0);
     guardarCache();
@@ -384,8 +425,12 @@ function suscribir() {
       ST.actualizado = new Date(); renderSuave();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rol_unidad_estado' }, () => recargarUnidades())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rol_incidencias' }, p => {
+      if (p.eventType === 'DELETE') delete ST.incidencias[p.old.id]; else ST.incidencias[p.new.id] = p.new;
+      ST.actualizado = new Date(); renderSuave();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rol_reportes' }, p => {
-      if (p.eventType === 'DELETE' || puedeDespachar()) return;
+      if (p.eventType === 'DELETE') return;
       const local = ST.reportes[p.new.id];
       // Un "deshacer" que aún no se envía manda sobre lo que diga el servidor.
       if (!(local?.pendiente && local.anulado && !p.new.anulado)) ST.reportes[p.new.id] = p.new;
@@ -452,7 +497,7 @@ function encolar(o) { const c = leerCola(); c.push({ ...o, uid: ST.uid, k: crypt
 function aplicarCola() {
   for (const o of misPendientes()) {
     const r = ST.reportes[o.id];
-    if (o.op === 'reportar' && !r) ST.reportes[o.id] = { id: o.id, corrida_id: o.corrida, parada_id: ST.parada, hora_evento: o.hora,
+    if (o.op === 'reportar' && !r) ST.reportes[o.id] = { id: o.id, corrida_id: o.corrida, parada_id: o.parada || ST.parada, hora_evento: o.hora,
       usuario_id: ST.uid, usuario_nombre: ST.nombre, origen: 'taquilla', boletos: o.boletos ?? null, anulado: false, pendiente: true };
     else if (o.op === 'deshacer' && r) Object.assign(r, { anulado: true, pendiente: true });
     else if (o.op === 'boletos' && r) Object.assign(r, { boletos: o.n, pendiente: true });
@@ -468,7 +513,7 @@ async function enviarCola() {
     for (;;) {
       const o = misPendientes()[0];
       if (!o) break;
-      const res = o.op === 'reportar' ? await sb.rpc('rol_reportar', { p_id: o.id, p_corrida: o.corrida, p_hora: o.hora, p_boletos: o.boletos ?? null })
+      const res = o.op === 'reportar' ? await sb.rpc('rol_reportar', { p_id: o.id, p_corrida: o.corrida, p_hora: o.hora, p_boletos: o.boletos ?? null, p_parada: o.parada ?? null })
         : o.op === 'deshacer' ? await sb.rpc('rol_deshacer', { p_id: o.id })
         : await sb.rpc('rol_boletos', { p_id: o.id, p_boletos: o.n });
       if (res.error && esTransitorio(res.error)) break;    // se reintenta después
@@ -493,15 +538,18 @@ async function enviarCola() {
 }
 const pick = (o, ks) => Object.fromEntries(ks.filter(k => o && k in o).map(k => [k, o[k]]));
 
-function marcarPaso(c) {
-  const r = { id: crypto.randomUUID(), corrida_id: c.id, parada_id: ST.parada, hora_evento: new Date().toISOString(),
-    usuario_id: ST.uid, usuario_nombre: ST.nombre, origen: 'taquilla', boletos: null, anulado: false, pendiente: true };
+// Un reporte de paso. Taquilla: su parada (la fija el servidor). Despacho: la que escoja.
+function reportar(c, parada, texto) {
+  const desp = puedeDespachar();
+  const r = { id: crypto.randomUUID(), corrida_id: c.id, parada_id: parada, hora_evento: new Date().toISOString(),
+    usuario_id: ST.uid, usuario_nombre: ST.nombre, origen: desp ? 'despacho' : 'taquilla', boletos: null, anulado: false, pendiente: true };
   ST.reportes[r.id] = r;
-  encolar({ op: 'reportar', id: r.id, corrida: c.id, hora: r.hora_evento });
+  encolar({ op: 'reportar', id: r.id, corrida: c.id, hora: r.hora_evento, ...(desp ? { parada } : {}) });
   renderSuave();
-  toast(`${c.bus_id ? nombreUnidad(c.bus_id) : 'Salida ' + hm(c.hora)}: ya pasó, ${horaMX(new Date())}` + (navigator.onLine ? '' : ' · se envía al volver la señal'));
+  toast(`${c.bus_id ? nombreUnidad(c.bus_id) : 'Salida ' + hm(c.hora)}: ${texto}, ${horaMX(new Date())}` + (navigator.onLine ? '' : ' · se envía al volver la señal'));
   enviarCola();
 }
+const marcarPaso = c => reportar(c, ST.parada, 'ya pasó');
 function deshacerReporte(id) {
   const r = ST.reportes[id]; if (!r) return;
   const c = leerCola();
@@ -578,7 +626,7 @@ function renderTop() {
 function renderTabs() {
   const t = $('tabs');
   if (ST.fase !== 'app') { t.hidden = true; return; }
-  const tabs = puedeDespachar() ? [['rol', 'Rol del día'], ['unidades', 'Unidades']] : [['taquilla', 'Taquilla'], ['unidades', 'Unidades']];
+  const tabs = puedeDespachar() ? [['tablero', 'Tablero'], ['rol', 'Rol del día'], ['unidades', 'Unidades']] : [['taquilla', 'Taquilla'], ['unidades', 'Unidades']];
   t.hidden = false;
   t.innerHTML = tabs.map(([v, n]) => `<button role="tab" data-v="${v}" aria-selected="${ST.vista === v}">${n}</button>`).join('');
 }
@@ -590,7 +638,7 @@ function renderMain() {
     m.innerHTML = `<div class="login"><h2>Sin acceso al rol</h2><p class="lead">Tu cuenta no tiene permiso para este módulo. Pide acceso a tu administrador.</p><button class="btn ghost" data-a="salir">Salir</button></div>`;
     return;
   }
-  m.innerHTML = ST.vista === 'rol' ? vistaRol() : ST.vista === 'unidades' ? vistaUnidades() : `<div class="taq">${vistaTaquilla()}</div>`;
+  m.innerHTML = ST.vista === 'tablero' ? vistaTablero() : ST.vista === 'rol' ? vistaRol() : ST.vista === 'unidades' ? vistaUnidades() : `<div class="taq">${vistaTaquilla()}</div>`;
 }
 
 function vistaLogin() {
@@ -748,6 +796,283 @@ function hojaBoletos(id) {
     if (b.dataset.a === 'ok') { cerrarHoja(); ponerBoletos(id, n); }
     if (b.dataset.a === 'quitar') { cerrarHoja(); ponerBoletos(id, null); }
   });
+}
+
+// ─── Tablero en vivo (despacho) ─────────────────────────────────────────────
+const MIN = 60000;
+const huecoMin = () => Number(ST.config.hueco_min) || 40;
+// A qué base llega una salida: la línea va de una base a la otra; los destinos
+// fuera de línea se toman como ida y vuelta a la base de donde salen.
+function baseLlegada(c) {
+  const d = ST.destinos[c.destino_id];
+  return d?.sentido === 'gdl_etz' ? 'etzatlan' : d?.sentido === 'etz_gdl' ? 'central_vieja_gdl' : c.base_id;
+}
+const paradaDeBase = b => Object.values(ST.paradas).find(p => p.base_id === b)?.id;
+function contexto() {
+  const rutas = { gdl_etz: rutaDe('gdl_etz'), etz_gdl: rutaDe('etz_gdl') };
+  const porCorrida = {};
+  for (const r of Object.values(ST.reportes)) if (!r.anulado) (porCorrida[r.corrida_id] ||= []).push(r);
+  return { rutas, porCorrida };
+}
+// Posición de una salida en la ruta, con hora estimada de llegada a la otra base.
+function posTablero(c, ctx) {
+  const sal = salidaMs(c), d = ST.destinos[c.destino_id];
+  if (!c.sentido) return { c, sal, seguimiento: false, llegada: sal + (d?.duracion_min || 135) * MIN, llego: false, ult: null, salio: false, retraso: null };
+  const ruta = ctx.rutas[c.sentido], fin = ruta.ps.length - 1;
+  const e = estadoCorrida(c, ruta, fin, ctx.porCorrida[c.id] || []);
+  return { c, sal, seguimiento: true, ruta, ult: e.ult, retraso: e.retraso, llego: e.pasada, llegada: e.pasada ? e.ult.t : e.eta, salio: !!e.ult };
+}
+const corridasTablero = conCanceladas => [...(ST.corridas[fechaMX(-1)] || []), ...(ST.corridas[fechaMX(0)] || [])]
+  .filter(c => conCanceladas || c.estado !== 'cancelada');
+
+function calcTablero(ahora = Date.now()) {
+  const ctx = contexto();
+  const pos = corridasTablero().map(c => posTablero(c, ctx));
+  const enRuta = pos.filter(p => p.seguimiento && !p.llego &&
+    (p.salio ? p.llegada > ahora - 60 * MIN : p.sal <= ahora - 60 * MIN && p.llegada > ahora)).sort((a, b) => a.llegada - b.llegada);
+  const porSalir = pos.filter(p => !p.salio && p.sal >= ahora - 60 * MIN && p.sal <= ahora + 120 * MIN).sort((a, b) => a.sal - b.sal);
+  const llegan = pos.filter(p => p.c.bus_id && (p.salio || p.sal <= ahora) && p.llegada >= ahora - 20 * MIN && p.llegada <= ahora + 120 * MIN)
+    .sort((a, b) => a.llegada - b.llegada);
+  const alertas = [];
+  for (const p of pos) {
+    const c = p.c;
+    if (!p.salio && p.sal >= ahora - 30 * MIN && p.sal <= ahora + 90 * MIN) {
+      if (!c.bus_id) alertas.push({ tipo: 'sinunidad', p, orden: p.sal });
+      else if (estadoUnidad(c.bus_id) === 'taller') alertas.push({ tipo: 'taller', p, orden: p.sal });
+    }
+    if (p.seguimiento && !p.salio && p.sal < ahora - 10 * MIN && p.sal >= ahora - 60 * MIN) alertas.push({ tipo: 'nosalio', p, orden: p.sal });
+    if (p.salio && !p.llego && p.retraso >= 15 && p.llegada > ahora - 60 * MIN) alertas.push({ tipo: 'retraso', p, orden: p.ult.t });
+  }
+  // Huecos: salidas canceladas o sin unidad entre dos que sí salen.
+  for (const [b] of BASES) {
+    const l = corridasTablero(true).filter(c => c.base_id === b).map(c => ({ c, sal: salidaMs(c) }))
+      .filter(x => x.sal >= ahora - 30 * MIN && x.sal <= ahora + 180 * MIN).sort((x, y) => x.sal - y.sal);
+    const cubre = x => x.c.estado !== 'cancelada' && x.c.bus_id;
+    for (let i = 0; i < l.length; i++) {
+      if (cubre(l[i])) continue;
+      let j = i; while (j < l.length && !cubre(l[j])) j++;
+      const a = l.slice(0, i).reverse().find(cubre), z = l[j];
+      const min = Math.round(((z ? z.sal : l[j - 1].sal) - (a ? a.sal : l[i].sal)) / MIN);
+      if (min >= huecoMin()) alertas.push({ tipo: 'hueco', base: b, a, z, faltan: l.slice(i, j), min, orden: l[i].sal });
+      i = j;
+    }
+  }
+  alertas.sort((x, y) => x.orden - y.orden);
+  const incid = Object.values(ST.incidencias).filter(x => x.tipo !== 'cambio_unidad')
+    .sort((a, b) => a.resuelta - b.resuelta || b.creado_at.localeCompare(a.creado_at));
+  return { ctx, pos, enRuta, porSalir, llegan, alertas, incid };
+}
+
+// Unidades que pueden cubrir una salida: las que llegan a esa base con su
+// descanso cumplido. Solo sugiere; el despachador confirma.
+function candidatos(S) {
+  const ahora = Date.now(), H = Math.max(salidaMs(S), ahora), D = descanso() * MIN, ctx = contexto();
+  const durS = posTablero(S, ctx).llegada - salidaMs(S);
+  const todas = corridasTablero();
+  return ST.unidades.filter(u => u.estado !== 'taller' && u.bus_id !== S.bus_id).map(u => {
+    const cs = todas.filter(c => c.bus_id === u.bus_id && c.id !== S.id).map(c => posTablero(c, ctx)).sort((a, b) => a.sal - b.sal);
+    const prev = [...cs].reverse().find(p => p.sal <= H), next = cs.find(p => p.sal > H);
+    const base = prev ? baseLlegada(prev.c) : null;
+    const lista = prev ? prev.llegada + D : ahora;
+    const choca = !!next && next.sal < H + durS + D;
+    const rank = base === null ? 3 : lista > H ? 2 : choca ? 1 : 0;
+    return { u, prev, next, base, lista, choca, rank };
+  }).filter(x => (x.base === S.base_id || x.base === null) && x.lista <= H + 30 * MIN)
+    .sort((a, b) => a.rank - b.rank || a.lista - b.lista);
+}
+
+const nomBase = b => BASE_NOMBRE[b] || b;
+const unidadTxt = c => c.bus_id ? `<span class="un">${esc(nombreUnidad(c.bus_id))}</span>` : `<span class="un sin">Sin unidad</span>`;
+function posTexto(p) {
+  if (!p.seguimiento) return 'Sin seguimiento por parada';
+  if (!p.ult) return 'Sin reportes · posición estimada';
+  const pend = p.ult.r.pendiente ? ' · pendiente de enviar' : '';
+  return `${p.ult.i === 0 ? 'Salió de' : 'Pasó por'} <b>${nombreParada(p.ult.r.parada_id)}</b> ${horaMX(new Date(p.ult.t))}`
+    + `<span class="${colorRetraso(p.retraso)}">${textoRetraso(p.retraso)}</span>${pend}`;
+}
+const TIPO_INC = { retraso: 'Retraso', falla: 'Falla', no_se_presento: 'No se presentó', cambio_unidad: 'Cambio de unidad' };
+const vacio = t => `<div class="empty" style="padding:14px 0;text-align:left">${t}</div>`;
+
+function vistaTablero() {
+  let h = `<h2>Tablero en vivo</h2><p class="lead">Posición según los reportes de taquilla y despacho. Donde no hay reportes, la posición es estimada con la tabla de tiempos.</p>`;
+  if (!ST.corridas[fechaMX(0)]) return h + `<div class="empty">${ST.online ? 'Cargando…' : 'Sin internet. El tablero se carga al volver la señal.'}</div>`;
+  const ahora = Date.now(), t = calcTablero(ahora);
+
+  h += `<div class="base"><h3>Pendientes <small>${t.alertas.length || 'ninguno'}</small></h3>`;
+  h += t.alertas.length ? t.alertas.map(a => {
+    if (a.tipo === 'hueco') {
+      const motivo = a.faltan.map(x => `${hm(x.c.hora)} ${x.c.estado === 'cancelada' ? 'cancelada' : 'sin unidad'}`).join(', ');
+      const entre = a.a && a.z ? `Entre la ${hm(a.a.c.hora)} y la ${hm(a.z.c.hora)}` : a.z ? `Antes de la ${hm(a.z.c.hora)}` : a.a ? `Después de la ${hm(a.a.c.hora)}` : 'Sin salidas cubiertas';
+      const busca = a.faltan.find(x => x.c.estado !== 'cancelada');
+      return `<div class="al"><span class="t">Hueco de ${a.min} min en ${nomBase(a.base)}<span class="s">${entre} · ${motivo}</span></span>
+        <span class="acc">${busca ? `<button data-a="sug" data-id="${busca.c.id}">Buscar unidad</button>` : ''}</span></div>`;
+    }
+    const c = a.p.c, base = nomBase(c.base_id), u = c.bus_id ? esc(nombreUnidad(c.bus_id)) : '';
+    const linea = {
+      sinunidad: [`${hm(c.hora)} de ${base} sin unidad`, `Va a ${esc(nombreDestino(c.destino_id))} · sale ${enMin(a.p.sal, ahora)}`, `<button data-a="sug" data-id="${c.id}">Buscar unidad</button>`],
+      taller: [`La ${u} está en taller y tiene la salida ${hm(c.hora)}`, `${base} → ${esc(nombreDestino(c.destino_id))}`, `<button data-a="sug" data-id="${c.id}">Cambiar unidad</button>`],
+      nosalio: [`${u ? 'La ' + u : 'La salida'} de las ${hm(c.hora)} de ${base}: sin reporte de salida`, `Debió salir ${enMin(a.p.sal, ahora)}`, `<button data-a="salio" data-id="${c.id}">Salió</button><button data-a="tb" data-id="${c.id}">Más</button>`],
+      retraso: [`${u ? 'La ' + u : 'La salida ' + hm(c.hora)} va ${a.p.retraso} min tarde`, posTexto(a.p).replace(/<[^>]+>/g, ''), `<button data-a="tb" data-id="${c.id}">Ver</button>`],
+    }[a.tipo];
+    return `<div class="al"><span class="t">${linea[0]}<span class="s">${linea[1]}</span></span><span class="acc">${linea[2]}</span></div>`;
+  }).join('') : vacio('Sin pendientes.');
+  h += `</div>`;
+
+  h += `<div class="cols seccion">`;
+  for (const [sent, nom] of [['etz_gdl', 'hacia Guadalajara'], ['gdl_etz', 'hacia Etzatlán']]) {
+    const l = t.enRuta.filter(p => p.c.sentido === sent);
+    h += `<div class="base"><h3>En ruta ${nom} <small>${l.length}</small></h3><div class="lista">`;
+    h += l.length ? l.map(p => `<button class="tb" data-a="tb" data-id="${p.c.id}">${unidadTxt(p.c)}<span class="h">${hm(p.c.hora)}</span>
+      <span class="d">${posTexto(p)}</span><span class="ll">${horaMX(new Date(p.llegada))}<small>llega aprox.</small></span></button>`).join('')
+      : vacio('Ninguna en ruta.');
+    h += `</div></div>`;
+  }
+  h += `</div><div class="cols seccion">`;
+  for (const [b, nb] of BASES) {
+    const sal = t.porSalir.filter(p => p.c.base_id === b);
+    h += `<div class="base"><h3>Por salir de ${nb} <small>próximas 2 horas</small></h3>`;
+    h += sal.length ? sal.map(p => {
+      const c = p.c;
+      const st = p.sal < ahora ? `<span class="${p.sal < ahora - 10 * MIN ? 'warn-t' : ''}">debió salir ${enMin(p.sal, ahora)}</span>` : 'sale ' + enMin(p.sal, ahora);
+      return `<div class="tbw"><button class="tb" data-a="tb" data-id="${c.id}">${unidadTxt(c)}<span class="h">${hm(c.hora)}</span>
+        <span class="d">${esc(nombreDestino(c.destino_id))}${c.operador_id ? ' · ' + esc(nombreOp(c.operador_id)) : ''}<br>${st}${p.seguimiento ? '' : ' · sin seguimiento'}</span></button>
+        ${p.seguimiento ? `<button class="salio" data-a="salio" data-id="${c.id}">Salió</button>` : '<span></span>'}</div>`;
+    }).join('') : vacio('Nada en las próximas 2 horas.');
+    const ll = t.llegan.filter(p => baseLlegada(p.c) === b);
+    h += `<h3 style="margin-top:22px">Llegan a ${nb} <small>listas tras ${descanso()} min de descanso</small></h3><div class="lista">`;
+    h += ll.length ? ll.map(p => {
+      const sig = corridasTablero().filter(c => c.bus_id === p.c.bus_id && salidaMs(c) > p.sal).sort((x, y) => salidaMs(x) - salidaMs(y))[0];
+      return `<button class="tb" data-a="tb" data-id="${p.c.id}">${unidadTxt(p.c)}<span class="h">${horaMX(new Date(p.llegada))}</span>
+        <span class="d">${p.llego ? 'Ya llegó' : 'Llega aprox.'} · lista ${horaMX(new Date(p.llegada + descanso() * MIN))}<br>${sig ? `Siguiente salida ${hm(sig.hora)}` : '<b>Sin siguiente salida</b>'}</span></button>`;
+    }).join('') : vacio('Ninguna en las próximas 2 horas.');
+    h += `</div></div>`;
+  }
+  h += `</div>`;
+
+  h += `<div class="base seccion"><h3>Incidencias de hoy <small>${t.incid.filter(x => !x.resuelta).length} abiertas</small></h3>`;
+  h += t.incid.length ? t.incid.map(x => {
+    const c = x.corrida_id && buscarCorrida(x.corrida_id);
+    const u = x.bus_id ? esc(nombreUnidad(x.bus_id)) : c?.bus_id ? esc(nombreUnidad(c.bus_id)) : '';
+    return `<div class="al"><span class="t" style="${x.resuelta ? 'color:var(--muted);font-weight:400' : ''}">${TIPO_INC[x.tipo]}${x.minutos ? ` de ${x.minutos} min` : ''}${u ? ' · ' + u : ''}${c ? ` · salida ${hm(c.hora)} de ${nomBase(c.base_id)}` : ''}
+      <span class="s">${horaMX(new Date(x.creado_at))} · ${esc(x.usuario_nombre)}${x.resuelta ? ` · resuelta ${x.resuelta_at ? horaMX(new Date(x.resuelta_at)) : ''} por ${esc(x.resuelta_por || '')}` : ''}</span></span>
+      <span class="acc">${x.resuelta ? `<button data-a="reabrir" data-inc="${x.id}">Reabrir</button>` : `<button data-a="resolver" data-inc="${x.id}">Resuelta</button>`}</span></div>`;
+  }).join('') : vacio('Ninguna.');
+  h += `</div><p class="note">Las horas de llegada son estimadas${ST.tiempos.some(x => !x.confirmado) ? ' y los tiempos entre paradas todavía son provisionales' : ''}. Las sugerencias de unidad nunca se aplican solas.</p>`;
+  return h;
+}
+
+// Menú de una salida en el tablero.
+function hojaTablero(c) {
+  const p = posTablero(c, contexto());
+  const reps = Object.values(ST.reportes).filter(r => r.corrida_id === c.id).sort((a, b) => a.hora_evento.localeCompare(b.hora_evento));
+  const origen = paradaDeBase(c.base_id);
+  const fila = r => `<div class="r${r.anulado ? ' anul' : ''}"><span>${nombreParada(r.parada_id)} ${horaMX(new Date(r.hora_evento))} · ${esc(r.usuario_nombre || '')}${r.origen === 'despacho' ? ' (despacho)' : ''}${r.pendiente ? ' · <span class="pend">pendiente de enviar</span>' : ''}${r.anulado ? ' · anulado' : ''}</span>${r.anulado ? '<span></span>' : `<button data-anular="${r.id}">Anular</button>`}</div>`;
+  abrirHoja(`<h4>${tituloCorrida(c)}</h4>
+    <p>${c.bus_id ? 'Unidad ' + esc(nombreUnidad(c.bus_id)) : 'Sin unidad'} · ${c.operador_id ? esc(nombreOp(c.operador_id)) : 'sin operador'}${p.seguimiento ? ` · llega aprox. ${horaMX(new Date(p.llegada))}` : ' · sin seguimiento por parada'}</p>
+    ${p.seguimiento ? `<div class="sec">Reportes</div><div class="reps">${reps.length ? reps.map(fila).join('') : '<div class="r"><span>Sin reportes todavía.</span><span></span></div>'}</div>` : ''}
+    <div class="acts2" style="margin-top:8px">
+      ${p.seguimiento && !p.salio && origen ? '<button data-a="salio">Salió de la base <span>›</span></button>' : ''}
+      ${p.seguimiento ? '<button data-a="parada">Marcar que pasó por una parada <span>›</span></button>' : ''}
+      <button data-a="sug">${c.bus_id ? 'Cambiar unidad (ver sugerencias)' : 'Buscar unidad'} <span>›</span></button>
+      <button data-a="retraso">Registrar retraso <span>›</span></button>
+      ${c.bus_id ? '<button data-a="falla">Registrar falla de la unidad <span>›</span></button>' : ''}
+      <button data-a="nose">No se presentó <span>›</span></button>
+    </div>`, b => {
+    if (b.dataset.anular) { deshacerReporte(b.dataset.anular); return hojaTablero(c); }
+    const a = b.dataset.a;
+    if (a === 'salio') { cerrarHoja(); return reportar(c, origen, `salió de ${nomBase(c.base_id)}`); }
+    if (a === 'parada') return hojaParada(c, p);
+    if (a === 'sug') return hojaSugerencias(c);
+    if (a === 'retraso') return hojaRetraso(c);
+    if (a === 'falla') return hojaFalla(c);
+    if (a === 'nose') return hojaNoSePresento(c);
+  });
+}
+function hojaParada(c, p) {
+  const ya = p.ult ? p.ult.i : -1;
+  abrirHoja(`<h4>¿Por dónde pasó?</h4><p>${tituloCorrida(c)}. Se registra con la hora de ahora, a nombre de despacho.</p>
+    <div class="grid ops">${p.ruta.ps.map((x, i) => `<button class="op" data-par="${x.id}"${i <= ya ? ' style="opacity:.55"' : ''}>${esc(x.nombre)}<small>${i <= ya ? 'ya pasó' : '&nbsp;'}</small></button>`).join('')}</div>`, b => {
+    if (!b.dataset.par) return;
+    cerrarHoja();
+    reportar(c, b.dataset.par, `pasó por ${ST.paradas[b.dataset.par]?.nombre}`);
+  });
+}
+async function registrarIncidencia(datos, msg) {
+  const { data, error } = await sb.from('rol_incidencias').insert(datos).select().single();
+  if (error) { toast(mensajeError(error), true); return null; }
+  ST.incidencias[data.id] = data; ST.actualizado = new Date(); renderSuave();
+  if (msg) toast(msg);
+  return data;
+}
+function hojaRetraso(c) {
+  abrirHoja(`<h4>Retraso · ${tituloCorrida(c)}</h4><p>¿Cuántos minutos, más o menos?</p>
+    <div class="chips">${[5, 10, 15, 20, 30, 45, 60, 90].map(m => `<button data-m="${m}">${m} min</button>`).join('')}</div>`, b => {
+    if (!b.dataset.m) return;
+    cerrarHoja();
+    registrarIncidencia({ corrida_id: c.id, bus_id: c.bus_id, tipo: 'retraso', minutos: +b.dataset.m }, `Retraso de ${b.dataset.m} min registrado`);
+  });
+}
+async function hojaFalla(c) {
+  cerrarHoja();
+  const x = await registrarIncidencia({ corrida_id: c.id, bus_id: c.bus_id, tipo: 'falla' }, `Falla de la ${nombreUnidad(c.bus_id)} registrada`);
+  if (!x) return;
+  abrirHoja(`<h4>Falla de la ${esc(nombreUnidad(c.bus_id))}</h4><p>Quedó registrada. ¿Qué más hacemos?</p>
+    <div class="acts2">
+      ${estadoUnidad(c.bus_id) !== 'taller' ? '<button data-a="taller">Marcarla en taller <span>›</span></button>' : ''}
+      <button data-a="sug">Buscar unidad para cubrir esta salida <span>›</span></button>
+    </div>`, async b => {
+    if (b.dataset.a === 'sug') return hojaSugerencias(c);
+    if (b.dataset.a === 'taller') {
+      const { error } = await sb.from('rol_unidad_estado').insert({ bus_id: c.bus_id, estado: 'taller' });
+      if (error) return toast(mensajeError(error), true);
+      toast(`${nombreUnidad(c.bus_id)} en taller`);
+      await recargarUnidades();
+      return hojaSugerencias(c);
+    }
+  });
+}
+async function hojaNoSePresento(c) {
+  cerrarHoja();
+  const x = await registrarIncidencia({ corrida_id: c.id, bus_id: c.bus_id, tipo: 'no_se_presento' }, 'Registrado: no se presentó');
+  if (x) hojaSugerencias(c);
+}
+function hojaSugerencias(S) {
+  const l = candidatos(S), ahora = Date.now(), H = Math.max(salidaMs(S), ahora);
+  const fila = x => {
+    let s;
+    if (x.base === null) s = `Sin salidas hoy · confirma que esté en ${nomBase(S.base_id)}${x.u.estado !== 'disponible' ? ' · ' + ESTADO_NOMBRE[x.u.estado].toLowerCase() : ''}`;
+    else s = `${x.prev.llegada <= ahora ? 'Llegó' : 'Llega'} ${horaMX(new Date(x.prev.llegada))} · lista ${horaMX(new Date(x.lista))}`
+      + (x.lista > H ? ` · <span class="warn-t">${Math.round((x.lista - H) / MIN)} min tarde</span>` : '')
+      + (x.choca ? ` · <span class="warn-t">tiene la salida ${hm(x.next.c.hora)}</span>` : x.next ? ` · siguiente ${hm(x.next.c.hora)}` : ' · libre');
+    return `<div class="cand"><span><span class="un">${esc(x.u.nombre)}</span><span class="s">${s}</span></span><button data-bus="${esc(x.u.bus_id)}">Asignar</button></div>`;
+  };
+  abrirHoja(`<h4>Unidad para la ${hm(S.hora)} de ${nomBase(S.base_id)}</h4>
+    <p>Primero las que llegan a ${nomBase(S.base_id)} con al menos ${descanso()} min de descanso y sin otra salida. Nada se cambia hasta que confirmes.</p>
+    ${l.length ? l.slice(0, 15).map(fila).join('') : '<p>No hay unidades que lleguen a tiempo. Revisa Unidades o asígnala desde el rol.</p>'}`, b => {
+    const x = b.dataset.bus && l.find(y => y.u.bus_id === b.dataset.bus);
+    if (x) confirmarSugerencia(S, x);
+  });
+}
+function confirmarSugerencia(S, x) {
+  abrirHoja(`<h4>¿Asignar la ${esc(x.u.nombre)} a la ${hm(S.hora)} de ${nomBase(S.base_id)}?</h4>
+    ${S.bus_id ? `<p>Sale la ${esc(nombreUnidad(S.bus_id))}; el cambio queda registrado.</p>` : ''}
+    ${x.choca ? `<p class="aviso">La ${esc(x.u.nombre)} tenía la salida ${hm(x.next.c.hora)} de ${nomBase(x.next.c.base_id)}: esa salida se queda sin unidad.</p>` : ''}
+    <button class="btn wide" data-a="ok">Sí, asignar</button>`, async b => {
+    if (b.dataset.a !== 'ok') return;
+    cerrarHoja();
+    const antes = S.bus_id;
+    if (x.choca && !(await guardarCorrida(x.next.c, { bus_id: null }))) return;
+    const ok = await guardarCorrida(S, { bus_id: x.u.bus_id }, `${x.u.nombre} asignada a las ${hm(S.hora)}`);
+    if (!ok) return;
+    if (antes) registrarIncidencia({ corrida_id: S.id, bus_id: antes, tipo: 'cambio_unidad', bus_reemplazo: x.u.bus_id });
+    if (x.choca) setTimeout(() => toast(`La salida ${hm(x.next.c.hora)} quedó sin unidad.`, true), 2700);
+  });
+}
+async function cambiarIncidencia(id, resuelta) {
+  const { data, error } = await sb.from('rol_incidencias').update({ resuelta }).eq('id', id).select().single();
+  if (error) return toast(mensajeError(error), true);
+  ST.incidencias[id] = data; renderSuave();
+  toast(resuelta ? 'Incidencia resuelta' : 'Incidencia reabierta');
 }
 
 function vistaRol() {
@@ -994,10 +1319,14 @@ document.addEventListener('click', e => {
   if (a === 'copiar') return hojaCopiar();
   if (a === 'estado') return hojaEstado(b.dataset.bus);
   if (a === 'deshacer') return deshacerReporte(b.dataset.r);
+  if (a === 'resolver' || a === 'reabrir') return cambiarIncidencia(b.dataset.inc, a === 'resolver');
   if (a === 'boletos') return hojaBoletos(b.dataset.r);
   const c = b.dataset.id && buscarCorrida(b.dataset.id);
   if (!c) return;
   if (a === 'paso') return marcarPaso(c);
+  if (a === 'tb') return hojaTablero(c);
+  if (a === 'sug') return hojaSugerencias(c);
+  if (a === 'salio') return reportar(c, paradaDeBase(c.base_id), `salió de ${nomBase(c.base_id)}`);
   if (a === 'corrida') return hojaCorrida(c);
   if (c.estado === 'cancelada') return hojaCorrida(c);
   if (a === 'unidad') return hojaUnidad(c);

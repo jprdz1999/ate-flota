@@ -10,7 +10,7 @@ const db = new PGlite({ extensions: { pgcrypto } });
 const file = f => readFileSync(f, 'utf8');
 
 await db.exec(file(new URL('./stub.sql', import.meta.url)));
-for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql', 'supabase_rol_fase3.sql', 'supabase_rol_fase4.sql']) {
+for (const f of ['supabase_rol_etzatlan.sql', 'supabase_rol_datos.sql', 'supabase_rol_seguridad.sql', 'supabase_rol_fase3.sql', 'supabase_rol_fase4.sql', 'supabase_rol_fase5.sql']) {
   try { await db.exec(file(join(repo, f))); console.log('aplicado', f); }
   catch (e) { console.error('FALLÓ', f, e.message); process.exit(1); }
 }
@@ -193,6 +193,17 @@ const f1 = await fila(1);
 check('la unidad en taller no se copia (sí su operador)', r0?.taller === 1 && f1?.bus_id === null && f1?.operador_id === 'op2', { r0, f1 });
 check('copiar otra vez no pisa lo ya llenado', (await as('desp', `select rol_copiar_rol(${DC}) r`))[0].r.copiadas === 0);
 check('boletero no copia', isErr(await as('bolTala', `select rol_copiar_rol(rol_hoy())`)));
+
+console.log('\n— Fase 5: incidencias');
+const inc = await as('desp', `insert into rol_incidencias (corrida_id, tipo, minutos) values ('${ay[0].id}', 'retraso', 15) returning *`);
+check('despacho registra incidencia con su nombre', inc[0]?.usuario_nombre === 'Despacho Uno', inc);
+check('no puede registrar a nombre de otro', isErr(await as('desp', `insert into rol_incidencias (corrida_id, tipo, usuario_nombre) values ('${ay[0].id}', 'falla', 'Otro')`)));
+const res = await as('gdlUser', `update rol_incidencias set resuelta = true, resuelta_por = 'Inventado', usuario_nombre = 'Cambiado' where id = '${inc[0].id}' returning *`);
+check('quién resolvió lo pone el servidor; el autor no cambia', res[0]?.resuelta_por !== 'Inventado' && res[0]?.resuelta_at && res[0]?.usuario_nombre === 'Despacho Uno', res);
+const reab = await as('desp', `update rol_incidencias set resuelta = false where id = '${inc[0].id}' returning *`);
+check('reabrir borra quién la resolvió', reab[0]?.resuelta_por === null && reab[0]?.resuelta_at === null, reab);
+check('boletero no ve incidencias', n(await as('bolTala', 'select * from rol_incidencias')) === 0);
+check('boletero no registra incidencias', isErr(await as('bolTala', `insert into rol_incidencias (corrida_id, tipo) values ('${ay[0].id}', 'falla')`)));
 
 console.log(`\n${ok} bien, ${fail} mal`);
 process.exit(fail ? 1 : 0);
