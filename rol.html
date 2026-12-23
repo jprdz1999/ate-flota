@@ -56,7 +56,7 @@ h2{font-size:22px;font-weight:600;color:var(--navy);margin:0 0 2px}
 .rrow.cancel .hd .dest::after{content:" · cancelada"}
 .cell{padding:9px 4px;border-radius:6px;font-weight:650;color:var(--navy);text-align:center;min-height:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--soft);font-size:16px}
 .cell.op{font-weight:500;font-size:14px}
-.cell.empty{color:var(--muted);font-weight:400;font-size:13px}
+.cell.vacia{color:var(--muted);font-weight:400;font-size:13px}
 .cell.alerta{color:var(--bad)}
 .rrow.cancel .cell{opacity:.45}
 .estados .fila{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);align-items:baseline}
@@ -447,8 +447,8 @@ function vistaRol() {
       const enTaller = c.bus_id && estadoUnidad(c.bus_id) === 'taller';
       h += `<div class="rrow${pasada ? ' pasada' : ''}${c.estado === 'cancelada' ? ' cancel' : ''}">
         <button class="hd" data-a="corrida" data-id="${c.id}"><span class="hr">${hm(c.hora)}</span><span class="dest">${esc(nombreDestino(c.destino_id))}</span></button>
-        <button class="cell${c.bus_id ? '' : ' empty'}${enTaller ? ' alerta' : ''}" data-a="unidad" data-id="${c.id}">${c.bus_id ? esc(nombreUnidad(c.bus_id)) + (enTaller ? ' · taller' : '') : 'Unidad'}</button>
-        <button class="cell op${c.operador_id ? '' : ' empty'}" data-a="operador" data-id="${c.id}">${c.operador_id ? esc(nombreOp(c.operador_id) || 'Operador') : 'Operador'}</button>
+        <button class="cell${c.bus_id ? '' : ' vacia'}${enTaller ? ' alerta' : ''}" data-a="unidad" data-id="${c.id}">${c.bus_id ? esc(nombreUnidad(c.bus_id)) + (enTaller ? ' · taller' : '') : 'Unidad'}</button>
+        <button class="cell op${c.operador_id ? '' : ' vacia'}" data-a="operador" data-id="${c.id}">${c.operador_id ? esc(nombreOp(c.operador_id) || 'Operador') : 'Operador'}</button>
       </div>`;
     }
     h += `</div>`;
