@@ -658,7 +658,7 @@ function calcTaquilla(ahora = Date.now()) {
   const vienen = todas.filter(e => !e.pasada).sort((a, b) => a.eta - b.eta);
   return {
     proximas: vienen.filter(e => e.eta <= ahora + 90 * M && e.eta >= ahora - 45 * M),
-    sinConfirmar: vienen.filter(e => e.eta < ahora - 45 * M && e.eta >= ahora - 180 * M),
+    sinConfirmar: vienen.filter(e => e.eta < ahora - 45 * M && e.eta >= ahora - 180 * M).reverse(),
     masTarde: vienen.filter(e => e.eta > ahora + 90 * M && e.eta <= ahora + 8 * 60 * M),
     pasaron: todas.filter(e => e.pasada && (e.aqui?.t ?? e.ult.t) >= ahora - 180 * M)
       .sort((a, b) => (b.aqui?.t ?? b.ult.t) - (a.aqui?.t ?? a.ult.t)),
