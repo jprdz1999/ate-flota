@@ -271,10 +271,13 @@ function ir(vista) {
 window.addEventListener('popstate', () => { if (ST.fase === 'app') { ST.vista = vistaDeRuta(); render(); } });
 
 async function entrarPin(usuario, pin) {
-  const r = await fetch(SUPABASE_URL + '/functions/v1/rol-login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
-    body: JSON.stringify({ usuario, pin }),
-  });
+  let r;
+  try {
+    r = await fetch(SUPABASE_URL + '/functions/v1/rol-login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
+      body: JSON.stringify({ usuario, pin }),
+    });
+  } catch { throw new Error('No hay conexión con el servidor. Revisa tu señal e intenta otra vez.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'No se pudo entrar.');
   const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
