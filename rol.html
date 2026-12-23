@@ -105,6 +105,7 @@ input.campo.pin{letter-spacing:.35em;font-size:24px;text-align:center}
 .parecidos button{display:flex;justify-content:space-between;width:100%;padding:13px 2px;border-bottom:1px solid var(--line);text-align:left;font-weight:600;color:var(--navy)}
 .parecidos button small{font-weight:400;color:var(--muted)}
 .aviso{color:var(--warn);font-size:14px;margin:0 0 10px}
+.taq{max-width:640px;margin:0 auto}
 .tq{padding:16px 2px 18px;border-bottom:1px solid var(--line)}
 .tq-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .tq-u{font-size:44px;font-weight:700;color:var(--navy);line-height:1}
@@ -586,7 +587,7 @@ function renderMain() {
     m.innerHTML = `<div class="login"><h2>Sin acceso al rol</h2><p class="lead">Tu cuenta no tiene permiso para este módulo. Pide acceso a tu administrador.</p><button class="btn ghost" data-a="salir">Salir</button></div>`;
     return;
   }
-  m.innerHTML = ST.vista === 'rol' ? vistaRol() : ST.vista === 'unidades' ? vistaUnidades() : vistaTaquilla();
+  m.innerHTML = ST.vista === 'rol' ? vistaRol() : ST.vista === 'unidades' ? vistaUnidades() : `<div class="taq">${vistaTaquilla()}</div>`;
 }
 
 function vistaLogin() {
